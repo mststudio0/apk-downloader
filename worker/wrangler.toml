@@ -1,0 +1,12 @@
+name = "apk-resolver"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# Optional: pin the workers.dev subdomain route (uncomment after first deploy)
+# workers_dev = true
+
+# Cache API is per-colo and needs no binding.
+# If you later add KV for a persistent link cache, declare it here:
+# [[kv_namespaces]]
+# binding = "LINKS"
+# id = "<paste-kv-namespace-id>"
