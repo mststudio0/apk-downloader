@@ -1,6 +1,6 @@
-/* YOURDOMAIN APK Downloader — front-end resolver client
- * Talks to the site's own Worker at /api/resolve (same origin, no CORS issues).
- * Language of UI messages is derived from <html lang>.
+/* YOURDOMAIN APK Downloader — front-end resolver client (v2)
+ * Talks to the site's own Worker at /api/resolve (same origin).
+ * Supports single-file results and split-file (XAPK) results.
  */
 (function () {
   "use strict";
@@ -12,22 +12,22 @@
       notFound: "Could not find this package. Check the package name or Play Store link and try again.",
       badInput: "Please paste a Google Play link or a package name like com.example.app",
       network: "The resolver is temporarily unavailable. Please try again in a moment.",
-      from: "Source",
-      version: "Version",
-      size: "Size",
-      xapkNote: "This app ships as an XAPK (split package). Install it with SAI (Split APKs Installer): open SAI → Install → pick this file.",
-      direct: "Direct download"
+      from: "Source", version: "Version", size: "Size", files: "Files",
+      direct: "Download",
+      splitsNote: "This app ships as a split package (that is how Google delivers it since 2021). Download all files below, then install them together with SAI (Split APKs Installer): open SAI → Install → select ALL the downloaded files.",
+      externalNote: "No direct file was available — continuing on the source page.",
+      errPrefix: "Error: "
     },
     fa: {
       resolving: "در حال جست‌وجوی اپ در منابع…",
       notFound: "این پکیج پیدا نشد. نام پکیج یا لینک پلی‌استور را بررسی کنید و دوباره امتحان کنید.",
       badInput: "لطفاً لینک گوگل پلی یا نام پکیجی مثل com.example.app را پیست کنید",
       network: "سرویس موقتاً در دسترس نیست. چند لحظه بعد دوباره امتحان کنید.",
-      from: "منبع",
-      version: "نسخه",
-      size: "حجم",
-      xapkNote: "این اپ به‌صورت XAPK (بسته چندتکه) است. با اپ SAI نصبش کنید: SAI را باز کنید → Install → همین فایل را انتخاب کنید.",
-      direct: "دانلود مستقیم"
+      from: "منبع", version: "نسخه", size: "حجم", files: "فایل‌ها",
+      direct: "دانلود",
+      splitsNote: "این اپ به‌صورت بسته چندتکه است (گوگل از ۲۰۲۱ همین‌طور تحویل می‌دهد). همه فایل‌های زیر را دانلود کنید و بعد با هم نصبشان کنید: اپ SAI را باز کنید → Install → همه فایل‌های دانلودشده را انتخاب کنید.",
+      externalNote: "فایل مستقیم پیدا نشد — ادامه در صفحه منبع.",
+      errPrefix: "خطا: "
     }
   };
 
@@ -39,11 +39,11 @@
 
   function parsePackage(raw) {
     var s = (raw || "").trim();
-    var m = s.match(/[?&]id=([A-Za-z0-9._]+)/i);          // play.google.com/...?id=x
+    var m = s.match(/[?&]id=([A-Za-z0-9._]+)/i);
     if (m) return m[1];
-    m = s.match(/market:\/\/details\?id=([A-Za-z0-9._]+)/i); // market://
+    m = s.match(/market:\/\/details\?id=([A-Za-z0-9._]+)/i);
     if (m) return m[1];
-    if (/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(s)) return s; // com.example.app
+    if (/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(s)) return s;
     return null;
   }
 
@@ -61,9 +61,11 @@
   }
 
   function show(html) { out.hidden = false; out.innerHTML = html; }
+  function showLoading() { show('<p class="meta"><span class="spin"></span>' + esc(MSG[LANG].resolving) + "</p>"); }
+  function showError(msg) { show('<p class="err">' + esc(MSG[LANG].errPrefix + msg) + "</p>"); }
 
-  function showLoading() {
-    show('<p class="meta"><span class="spin"></span>' + esc(MSG[LANG].resolving) + "</p>");
+  function downloadBtn(r) {
+    return '<a class="dl-btn" href="' + esc(r.url) + '" rel="noopener">⬇ ' + esc(MSG[LANG].direct) + "</a>";
   }
 
   function showResult(r) {
@@ -72,19 +74,33 @@
     if (r.version) meta.push(MSG[LANG].version + ": " + esc(r.version));
     if (size) meta.push(MSG[LANG].size + ": " + esc(size));
     if (r.source) meta.push(MSG[LANG].from + ": " + esc(r.source));
-    show(
+    var badge = r.type === "xapk" ? '<span class="tag">XAPK</span>' : '<span class="tag">APK</span>';
+
+    var html =
       '<div class="app">' +
         (r.icon ? '<img src="' + esc(r.icon) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '<div class="ph"></div>') +
         '<div class="meta"><b>' + esc(r.name || r.pkg) + "</b>" +
-        '<p>' + esc(r.pkg) + (r.type === "xapk" ? '<span class="tag">XAPK</span>' : '<span class="tag">APK</span>') + "</p></div></div>" +
-        (meta.length ? '<p class="meta">' + meta.join(" · ") + "</p>" : "") +
-        '<p style="margin:14px 0 0"><a class="dl-btn" href="' + esc(r.url) + '" rel="noopener nofollow" referrerpolicy="no-referrer">⬇ ' + esc(MSG[LANG].direct) + "</a></p>" +
-        (r.type === "xapk" ? '<p class="warn">🧩 ' + esc(MSG[LANG].xapkNote) + "</p>" : "")
-    );
-  }
+        '<p>' + esc(r.pkg) + badge + "</p></div></div>" +
+        (meta.length ? '<p class="meta">' + meta.join(" · ") + "</p>" : "");
 
-  function showError(msg) {
-    show('<p class="err">' + esc(msg) + "</p>");
+    if (r.files && r.files.length > 1) {
+      // split package: one button per file
+      html += '<p style="margin:12px 0 4px;font-weight:600">' + esc(MSG[LANG].files) + "</p><ul class=\"filelist\">";
+      r.files.forEach(function (f, idx) {
+        var label = idx === 0 ? (LANG === "fa" ? "فایل اصلی (Base)" : "Base APK") : esc(f.name);
+        var fs = fmtSize(f.size);
+        html += '<li><a class="dl-link" href="' + esc(f.url) + '" rel="noopener">⬇ ' + label +
+          (fs ? " <small>(" + fs + ")</small>" : "") + "</a></li>";
+      });
+      html += "</ul><p class=\"warn\">🧩 " + esc(MSG[LANG].splitsNote) + "</p>";
+    } else if (r.url && !/^https?:\/\/(?!www\.)/.test(r.url) === false && r.source && /fallback/.test(r.source)) {
+      // external fallback (e.g. apkcube)
+      html += '<p style="margin:14px 0 0">' + downloadBtn(r) + "</p>" +
+        '<p class="warn">↗ ' + esc(MSG[LANG].externalNote) + "</p>";
+    } else if (r.url) {
+      html += '<p style="margin:14px 0 0">' + downloadBtn(r) + "</p>";
+    }
+    show(html);
   }
 
   form.addEventListener("submit", function (e) {
@@ -97,14 +113,13 @@
     fetch("/api/resolve?pkg=" + encodeURIComponent(pkg), { headers: { Accept: "application/json" } })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
-        if (d && d.ok && d.url) showResult(d);
+        if (d && d.ok && (d.url || (d.files && d.files.length))) showResult(d);
         else showError((d && d.error) || MSG[LANG].notFound);
       })
       .catch(function () { showError(MSG[LANG].network); })
       .finally(function () { btn.disabled = false; });
   });
 
-  // Pre-fill from ?pkg= (SearchAction landing)
   var q = new URLSearchParams(location.search).get("pkg") ||
           new URLSearchParams(location.search).get("packagename");
   if (q) {
