@@ -1,0 +1,9 @@
+{
+  "name": "apk-site",
+  "main": "worker/src/index.js",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page"
+  }
+}
