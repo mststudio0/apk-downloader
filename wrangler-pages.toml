@@ -1,3 +1,0 @@
-# Cloudflare static site — Pages project root is apk-site/public
-name = "apk-site"
-pages_build_output_dir = "public"
