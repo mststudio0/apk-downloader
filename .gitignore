@@ -1,0 +1,8 @@
+# never commit secrets or local artifacts
+.env
+*.env
+node_modules/
+.wrangler/
+dist/
+*.zip
+.DS_Store
