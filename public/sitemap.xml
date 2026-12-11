@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://www.YOURDOMAIN.ir/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.YOURDOMAIN.ir/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://www.YOURDOMAIN.ir/fa/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.YOURDOMAIN.ir/"/>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://www.YOURDOMAIN.ir/fa/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.YOURDOMAIN.ir/"/>
+    <xhtml:link rel="alternate" hreflang="fa" href="https://www.YOURDOMAIN.ir/fa/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.YOURDOMAIN.ir/"/>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url><loc>https://www.YOURDOMAIN.ir/privacy.html</loc><priority>0.3</priority></url>
+  <url><loc>https://www.YOURDOMAIN.ir/dmca.html</loc><priority>0.3</priority></url>
+</urlset>
