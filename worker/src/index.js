@@ -20,14 +20,30 @@
 
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]*)+$/;
 const PURE_UA = "APKPure/3.17.25 (Aegon)";
-const PURE_HEADERS = {
-  "user-agent": PURE_UA,
-  "x-cv": "3172501",
-  "x-sv": "29",
-  "x-abis": "arm64-v8a,armeabi-v7a,armeabi",
-  "x-gp": "1",
-  "accept-language": "en-US",
-};
+/* several realistic client fingerprints; we rotate them so no single
+   signature is tied to our traffic. apkpure accepts a range of app versions. */
+const PURE_PROFILES = [
+  { ua: "APKPure/3.17.25 (Aegon)", cv: "3172501", sv: "29" },
+  { ua: "APKPure/3.18.10 (Aegon)", cv: "3181001", sv: "30" },
+  { ua: "APKPure/3.17.14 (Aegon)", cv: "3171401", sv: "29" },
+  { ua: "APKPure/3.16.40 (Aegon)", cv: "3164001", sv: "28" },
+];
+const PURE_HEADERS_BASE = { "x-abis": "arm64-v8a,armeabi-v7a,armeabi", "x-gp": "1", "accept-language": "en-US" };
+function pureHeaders(i = 0) {
+  const p = PURE_PROFILES[i % PURE_PROFILES.length];
+  return { ...PURE_HEADERS_BASE, "user-agent": p.ua, "x-cv": p.cv, "x-sv": p.sv };
+}
+/* provider health: a failed source rests for a while instead of being
+   hammered; /api/health reports it. */
+async function markSource(env, ctx, name, error) {
+  const key = new Request(`https://cache.local/health/${name}`);
+  if (!error) return cache_().put(key, new Response(JSON.stringify({ ok: true, ts: Date.now() }), { headers: { "cache-control": "max-age=3600" } }));
+  await cache_().put(key, new Response(JSON.stringify({ ok: false, error: String(error.message || error).slice(0, 120), until: Date.now() + 15 * 60 * 1000 }), { headers: { "cache-control": "max-age=900" } }));
+}
+async function sourceHealth(env, name) {
+  const hit = await cache_().match(new Request(`https://cache.local/health/${name}`));
+  return hit ? await hit.json() : { ok: true, ts: 0 };
+}
 const CACHE_TTL = 60 * 60 * 6;
 const UA_FINSKY = "Android-Finsky/2024.10.24.24 (api=3,versionCode=82424830)";
 const CLIENT_SIG = "38918a453d07199354f8b19af05ec6562ced5788";
@@ -41,7 +57,12 @@ export default {
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
-    if (url.pathname === "/api/health") return json({ ok: true, service: "apk-resolver-v4", poolSize: getPool(env).length, ts: Date.now() });
+    if (url.pathname === "/api/health") {
+      const pure = await sourceHealth(env, "apkpure");
+      return json({ ok: true, service: "apk-resolver-v4.2", poolSize: getPool(env).length,
+        sources: { "apkpure-app-api": { ok: pure.ok, restingUntil: pure.until || null, lastError: pure.error || null } },
+        profiles: PURE_PROFILES.length, ts: Date.now() });
+    }
     return json({ ok: false, error: "not_found" }, 404);
   },
 };
@@ -54,7 +75,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v42/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -62,8 +83,12 @@ async function handleResolve(request, url, env, ctx) {
   const errors = [];
 
   /* --- 1) APKPure app API: metadata + signed file --- */
+  const pureH = await sourceHealth(env, "apkpure");
   try {
+    if (pureH.ok === false && Date.now() < pureH.until) throw new Error("source resting (" + (pureH.error || "") + ")");
     const pure = await getPure(pkg);
+    ctx.waitUntil(markSource(env, ctx, "apkpure", null));
+    pure.profile = pure.profile ?? 0;
     Object.assign(result, {
       ok: true,
       name: pure.name || pkg,
@@ -76,6 +101,7 @@ async function handleResolve(request, url, env, ctx) {
     });
   } catch (e) {
     errors.push("apkpure-api: " + e.message);
+    ctx.waitUntil(markSource(env, ctx, "apkpure", e));
   }
 
   /* --- 2) Google Play delivery pool (backup) --- */
@@ -119,9 +145,50 @@ async function handleResolve(request, url, env, ctx) {
  * name, icon, size}.
  */
 async function getPure(pkg) {
-  const r = await fetch(`https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name=${encodeURIComponent(pkg)}`, {
-    headers: PURE_HEADERS,
-  });
+  let lastErr = null;
+  for (let i = 0; i < PURE_PROFILES.length; i++) {
+    try { return await pureAttempt(pkg, pureHeaders(i), i); }
+    catch (e) { lastErr = e; }
+  }
+  // SELF-HEAL: upstream changed its protocol? pull fresh client values
+  // straight from the open-source apkeep repo and retry with them.
+  for (const p of await healedProfiles()) {
+    try { return await pureAttempt(pkg, headersFromProfile(p), "healed"); }
+    catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error("pure failed");
+}
+
+const APKEEP_RAW = "https://raw.githubusercontent.com/EFForg/apkeep/master/src/download_sources/apkpure.rs";
+async function healedProfiles() {
+  const cache = cache_();
+  const key = new Request("https://cache.local/healed-pure-profiles");
+  const hit = await cache.match(key);
+  if (hit) return (await hit.json()).profiles || [];
+  let profiles = [];
+  try {
+    const r = await fetch(APKEEP_RAW, { redirect: "follow" });
+    if (r.ok) {
+      const code = await r.text();
+      // apkeep writes values as HeaderValue::from_static("N") — pull them all
+      const sv = (code.match(/x-sv", HeaderValue::from_static\("(\d+)"\)/) || [])[1];
+      const cv = (code.match(/x-cv", HeaderValue::from_static\("(\d+)"\)/) || [])[1];
+      if (sv && cv) {
+        for (const v of ["3.17.25", "3.18.10", "3.17.14"]) profiles.push({ ua: `APKPure/${v} (Aegon)`, sv, cv });
+      }
+    }
+  } catch {}
+  const ttl = profiles.length ? 86400 : 1800; // found: cache 24h; not found: retry later
+  await cache.put(key, new Response(JSON.stringify({ profiles }), { headers: { "cache-control": `max-age=${ttl}` } }));
+  return profiles;
+}
+
+function headersFromProfile(p) {
+  return { ...PURE_HEADERS_BASE, "user-agent": p.ua, "x-sv": p.sv, "x-cv": p.cv };
+}
+
+async function pureAttempt(pkg, headers, profileIdx) {  // profileIdx: number or "healed"
+  const r = await fetch(`https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name=${encodeURIComponent(pkg)}`, { headers });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const buf = await r.arrayBuffer();
   const text = toLatin1(buf);
@@ -154,7 +221,7 @@ async function getPure(pkg) {
 
   // size via HEAD on the signed url (follows redirect to data.winudf.com)
   try {
-    const h = await fetch(info.url, { method: "GET", headers: { ...PURE_HEADERS, range: "bytes=0-0" }, redirect: "follow" });
+    const h = await fetch(info.url, { method: "GET", headers: { ...headers, range: "bytes=0-0" }, redirect: "follow" });
     const cr = h.headers.get("content-range"); // "bytes 0-0/12345678"
     const total = cr && cr.split("/")[1];
     if (total) info.size = Number(total);
@@ -187,9 +254,13 @@ function toLatin1(buf) {
 async function handlePureDownload(request, url, env, ctx) {
   const pkg = (url.searchParams.get("p") || "").trim();
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "bad package" }, 400);
+  const pureH = await sourceHealth(env, "apkpure");
   try {
+    if (pureH.ok === false && Date.now() < pureH.until) throw new Error("source resting (" + (pureH.error || "") + ")");
     const pure = await getPure(pkg);
-    const upstream = await fetch(pure.downloadUrl, { headers: PURE_HEADERS, redirect: "follow" });
+    ctx.waitUntil(markSource(env, ctx, "apkpure", null));
+    pure.profile = pure.profile ?? 0;
+    const upstream = await fetch(pure.downloadUrl, { headers: pure.profile ? pureHeaders(pure.profile) : pureHeaders(0), redirect: "follow" });
     if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
     const fname = `${pkg}${pure.version ? "-" + pure.version : ""}${pure.type === "xapk" ? ".xapk" : ".apk"}`;
     const h = new Headers(upstream.headers);
