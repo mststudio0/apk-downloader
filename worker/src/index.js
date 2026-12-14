@@ -266,37 +266,48 @@ async function getAuth(env, ctx, acct) {
   const hit = await cache.match(key);
   if (hit) return (await hit.json()).auth;
 
-  const body = new URLSearchParams({
-    Email: acct.email,
-    Passwd: acct.password,
-    service: "androidmarket",
-    accountType: "HOSTED_OR_GOOGLE",
-    has_permission: "1",
-    add_account: "1",
-    androidId: acct.deviceId,
-    device_country: "us",
-    lang: "en_US",
-    client_sig: CLIENT_SIG,
-  }).toString();
-
-  const r = await fetch(AUTH_URL, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": UA_FINSKY },
-    body,
-  });
-  const text = await r.text();
-  if (/Error=\w+/.test(text) && !/^Auth=/m.test(text)) {
-    // surface Google's raw response (no tokens inside) so debug=1 shows the real cause
-    const raw = text.replace(/([A-Za-z0-9_-]{20,})/g, "[redacted]").slice(0, 300);
-    const kind = (text.match(/Error=(\w+)/) || [])[1] || "auth error";
-    throw new Error(kind + " | raw=" + raw);
+  // Try the standard credential layouts one by one — Google accepts only one
+  // of these depending on how the account was created / secured.
+  const user = acct.email.includes("@") ? acct.email.slice(0, acct.email.indexOf("@")) : acct.email;
+  const pwSpaced = acct.password.replace(/(.{4})(?=.)/g, "$1 ");
+  const variants = [
+    { accountType: "HOSTED_OR_GOOGLE", email: acct.email,  passwd: acct.password },
+    { accountType: "GOOGLE",           email: acct.email,  passwd: acct.password },
+    { accountType: "HOSTED_OR_GOOGLE", email: user,        passwd: acct.password },
+    { accountType: "HOSTED_OR_GOOGLE", email: acct.email,  passwd: pwSpaced },
+  ];
+  const fails = [];
+  for (const v of variants) {
+    const body = new URLSearchParams({
+      Email: v.email,
+      Passwd: v.passwd,
+      service: "androidmarket",
+      accountType: v.accountType,
+      has_permission: "1",
+      add_account: "1",
+      androidId: acct.deviceId,
+      device_country: "us",
+      lang: "en_US",
+      client_sig: CLIENT_SIG,
+    }).toString();
+    const r = await fetch(AUTH_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": UA_FINSKY },
+      body,
+    });
+    const text = await r.text();
+    const auth = (text.match(/^Auth=(.+)$/m) || [])[1];
+    if (auth) {
+      ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ auth }), {
+        headers: { "content-type": "application/json", "cache-control": "max-age=43200" },
+      })));
+      return auth;
+    }
+    const raw = (text.match(/Error=\w+[^\n]*/) || ["no Error line"])[0]
+      .replace(/([A-Za-z0-9_-]{20,})/g, "[redacted]").slice(0, 200);
+    fails.push(`${v.accountType}/${v.email.slice(0, 3)}…/${v.passwd === acct.password ? "pw" : "pw-spaced"}: ${raw}`);
   }
-  const auth = (text.match(/^Auth=(.+)$/m) || [])[1];
-  if (!auth) throw new Error("no Auth token in response");
-  ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ auth }), {
-    headers: { "content-type": "application/json", "cache-control": "max-age=43200" },
-  })));
-  return auth;
+  throw new Error("BadAuthentication | tried 4 layouts | " + fails.join(" || "));
 }
 
 function baseHeaders(auth, acct) {
