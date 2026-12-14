@@ -54,7 +54,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -148,16 +148,16 @@ async function getPure(pkg) {
   if (nm && !/^\d/.test(nm[0])) info.name = nm[0].replace(/[_-]+$/, "");
 
   // icon from the protobuf
-  const icon = (text.match(/https:\/\/image\.winudf\.com\/[^ -~]*icon[^ -~]*\.png[ -~]*/) ||
-                text.match(/https:\/\/image\.winudf\.com\/[^\s"']+/g) || [])
-    .filter(u => /icon/.test(u));
-  if (icon.length) info.icon = icon[icon.length - 1].split('"')[0];
+  const imgs = (text.match(/https:\/\/image\.winudf\.com\/[ -~]+/g) || []).map(u => u.split("&fakeurl=1")[0] + "&fakeurl=1");
+  const icon = imgs.filter(u => /icon[^/]*\.png/.test(u));
+  if (icon.length) info.icon = icon[icon.length - 1];
 
   // size via HEAD on the signed url (follows redirect to data.winudf.com)
   try {
-    const h = await fetch(info.url, { method: "HEAD", headers: PURE_HEADERS, redirect: "follow" });
-    const cl = Number(h.headers.get("content-length") || 0);
-    if (cl > 0) info.size = cl;
+    const h = await fetch(info.url, { method: "GET", headers: { ...PURE_HEADERS, range: "bytes=0-0" }, redirect: "follow" });
+    const cr = h.headers.get("content-range"); // "bytes 0-0/12345678"
+    const total = cr && cr.split("/")[1];
+    if (total) info.size = Number(total);
     info.finalUrl = h.url || info.url;
   } catch {}
 
