@@ -1,146 +1,52 @@
 /**
- * YOURDOMAIN APK Downloader — resolver v3 (Google Play account pool)
+ * YOURDOMAIN APK Downloader — resolver v4 (APKPure app-API provider)
  *
- * FEATURES
- *   • Account POOL with round-robin rotation, per-account daily cap and
- *     automatic cooldown on auth failure → site never shows "banned" errors.
- *   • /api/resolve  → metadata + Play delivery (real APKs from Google).
- *   • /api/download → streams the file through OUR domain (no VPN for users).
- *   • Public-source fallbacks when the pool is exhausted.
+ * BREAKTHROUGH: apkpure's mobile API (api.pureapk.com) accepts server requests
+ * (no Cloudflare challenge) and returns signed download URLs on
+ * download.pureapk.com — real files, APK or XAPK, no Google account needed.
  *
- * SETUP (Cloudflare dashboard → Worker → Settings → Variables and Secrets):
+ * /api/resolve?pkg=...      → metadata + resolution
+ * /api/pdl?p=<pkg>          → streams the real file through OUR domain
+ * /api/health               → diagnostics
  *
- *   GPLAY_ACCOUNTS  (Secret)  JSON array, e.g.:
- *     [{"email":"a@gmail.com","password":"xxxx","deviceId":"3c9f7a2b1e8d4f60"},
- *      {"email":"b@gmail.com","password":"yyyy","deviceId":"5f1d8e2c4a6b9071"}]
- *   POOL_DAILY_CAP  (optional, Text)  per-account deliveries per day, default 400
+ * Priority chain:
+ *   1. apkpure-app-api (signed files, in-site streaming)   ← the main engine
+ *   2. google-play delivery pool (kept as backup if configured)
+ *   3. apkcube external fallback
  *
- *   Legacy single-account secrets (GPLAY_EMAIL / GPLAY_PASSWORD / GPLAY_DEVICE_ID)
- *   still work if you don't set the pool.
+ * Secrets (optional now): GPLAY_ACCOUNTS / GPLAY_EMAIL+PASSWORD+DEVICE_ID
+ *   Only used as backup; the site works without them.
  */
 
 const PKG_RE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]*)+$/;
+const PURE_UA = "APKPure/3.17.25 (Aegon)";
+const PURE_HEADERS = {
+  "user-agent": PURE_UA,
+  "x-cv": "3172501",
+  "x-sv": "29",
+  "x-abis": "arm64-v8a,armeabi-v7a,armeabi",
+  "x-gp": "1",
+  "accept-language": "en-US",
+};
+const CACHE_TTL = 60 * 60 * 6;
 const UA_FINSKY = "Android-Finsky/2024.10.24.24 (api=3,versionCode=82424830)";
 const CLIENT_SIG = "38918a453d07199354f8b19af05ec6562ced5788";
 const AUTH_URL = "https://android.clients.google.com/auth";
 const FDFE = "https://android.clients.google.com/fdfe";
-const CACHE_TTL = 60 * 60 * 6;
-const COOLDOWN_MS = 60 * 60 * 1000; // 1h per account after auth failure
-const DEFAULT_DAILY_CAP = 400;
+const COOLDOWN_MS = 60 * 60 * 1000;
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
-    if (url.pathname === "/api/download") return handleDownload(request, url, env, ctx);
-    if (url.pathname === "/api/health") return json({
-      ok: true, service: "apk-resolver-v3",
-      poolSize: getPool(env).length, ts: Date.now(),
-    });
+    if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
+    if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
+    if (url.pathname === "/api/health") return json({ ok: true, service: "apk-resolver-v4", poolSize: getPool(env).length, ts: Date.now() });
     return json({ ok: false, error: "not_found" }, 404);
   },
 };
 
-/* ============================== pool ============================== */
-
-function getPool(env) {
-  // Pool secret wins; legacy single vars kept for compatibility.
-  if (env.GPLAY_ACCOUNTS) {
-    try {
-      const list = JSON.parse(env.GPLAY_ACCOUNTS);
-      if (Array.isArray(list)) {
-        return list.filter(a => a && a.email && a.password && a.deviceId)
-          .map((a, i) => ({ idx: i, email: a.email, password: a.password, deviceId: a.deviceId }));
-      }
-    } catch {}
-  }
-  if (env.GPLAY_EMAIL && env.GPLAY_PASSWORD && env.GPLAY_DEVICE_ID)
-    return [{ idx: 0, email: env.GPLAY_EMAIL, password: env.GPLAY_PASSWORD, deviceId: env.GPLAY_DEVICE_ID }];
-  return [];
-}
-
-function dailyCap(env) {
-  const n = parseInt(env.POOL_DAILY_CAP || "", 10);
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_DAILY_CAP;
-}
-
-const cache_ = () => caches.default;
-
-/** Daily counter per account (per edge colo — good-enough quota guard). */
-async function counterOK(env, acct) {
-  const day = new Date().toISOString().slice(0, 10);
-  const key = new Request(`https://cache.local/cnt/${acct.deviceId}/${day}`);
-  const hit = await cache_().match(key);
-  const n = hit ? ((await hit.json()).n || 0) : 0;
-  if (n >= dailyCap(env)) return null;
-  return { key, n };
-}
-
-async function counterBump(entry) {
-  if (!entry) return;
-  await cache_().put(entry.key, new Response(JSON.stringify({ n: entry.n + 1 }), {
-    headers: { "cache-control": "max-age=172800" },
-  }));
-}
-
-/** Cooldown after auth failure. */
-async function isCooling(env, acct) {
-  const key = new Request(`https://cache.local/cool/${acct.deviceId}`);
-  const hit = await cache_().match(key);
-  if (!hit) return false;
-  const until = (await hit.json()).until || 0;
-  return Date.now() < until;
-}
-
-async function startCooldown(env, acct, ms = COOLDOWN_MS) {
-  const key = new Request(`https://cache.local/cool/${acct.deviceId}`);
-  await cache_().put(key, new Response(JSON.stringify({ until: Date.now() + ms }), {
-    headers: { "cache-control": `max-age=${Math.ceil(ms / 1000)}` },
-  }));
-}
-
-/** Round-robin starting offset. */
-async function nextStartIdx(env, size) {
-  if (size <= 1) return 0;
-  const key = new Request("https://cache.local/rr-offset");
-  const hit = await cache_().match(key);
-  const i = hit ? ((await hit.json()).i || 0) : 0;
-  await cache_().put(key, new Response(JSON.stringify({ i: (i + 1) % size }), {
-    headers: { "cache-control": "max-age=3600" },
-  }));
-  return i % size;
-}
-
-/**
- * Run fn(auth, env, acct) against the first healthy account.
- * Returns {auth, acct} or throws with a combined message.
- */
-async function withPlayAccount(env, ctx, fn) {
-  const pool = getPool(env);
-  if (!pool.length) throw new Error("no accounts configured");
-  const start = await nextStartIdx(env, pool.length);
-  const errors = [];
-  for (let k = 0; k < pool.length; k++) {
-    const acct = pool[(start + k) % pool.length];
-    try {
-      if (await isCooling(env, acct)) { errors.push(`${acct.idx}: cooling`); continue; }
-      const cnt = await counterOK(env, acct);
-      if (!cnt) { errors.push(`${acct.idx}: daily cap reached`); continue; }
-      const auth = await getAuth(env, ctx, acct);
-      const out = await fn(auth, acct);
-      await counterBump(cnt);
-      return { auth, acct, out };
-    } catch (e) {
-      errors.push(`${acct.idx}: ${e.message}`);
-      // auth-level failures → cool this account down and try the next one
-      if (/Auth|BadAuthentication|NeedsBrowser|Captcha|no Auth token/.test(e.message))
-        await startCooldown(env, acct);
-    }
-  }
-  throw new Error("all accounts unavailable [" + errors.join(" | ") + "]");
-}
-
-/* ============================== resolve ============================== */
+/* ==================== resolve ==================== */
 
 async function handleResolve(request, url, env, ctx) {
   const debug = url.searchParams.get("debug") === "1";
@@ -152,66 +58,51 @@ async function handleResolve(request, url, env, ctx) {
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
-  const meta = await getPlayMeta(pkg);
-  const result = { ok: false, pkg, name: meta.name || pkg, icon: meta.icon || null, version: meta.version || null };
+  const result = { ok: false, pkg, name: pkg, icon: null, version: null };
   const errors = [];
 
-  if (getPool(env).length) {
+  /* --- 1) APKPure app API: metadata + signed file --- */
+  try {
+    const pure = await getPure(pkg);
+    Object.assign(result, {
+      ok: true,
+      name: pure.name || pkg,
+      icon: pure.icon,
+      version: pure.version,
+      size: pure.size,
+      type: pure.type,
+      url: `/api/pdl?p=${encodeURIComponent(pkg)}`,
+      source: "apkpure-app-api",
+    });
+  } catch (e) {
+    errors.push("apkpure-api: " + e.message);
+  }
+
+  /* --- 2) Google Play delivery pool (backup) --- */
+  if (!result.ok && getPool(env).length) {
     try {
       const r = await withPlayAccount(env, ctx, async (auth, acct) => {
         await acceptTosOnce(auth, acct);
         const d = await getDelivery(auth, acct, pkg, null);
-        return d;
+        const dd = d?.deliveryResponse?.appDeliveryData;
+        if (!dd?.downloadUrl) throw new Error("status=" + d?.deliveryResponse?.status);
+        return dd;
       });
-      const st = r.out?.deliveryResponse?.status;
-      const dd = r.out?.deliveryResponse?.appDeliveryData;
-      if (st === 1 && dd?.downloadUrl) {
-        Object.assign(result, {
-          ok: true, type: "apk", size: dd.downloadSize || null,
-          url: `/api/download?p=${encodeURIComponent(pkg)}`, source: "google-play",
-        });
-      } else if (st === 7 && Array.isArray(dd?.splitIds) && dd.splitIds.length) {
-        const files = [{ name: "Base APK", type: "apk", size: dd.downloadSize || null,
-          url: `/api/download?p=${encodeURIComponent(pkg)}` }];
-        // fetch each split (also through the pool)
-        const splits = dd.splitIds.slice(0, 12);
-        for (const s of splits) {
-          try {
-            const sr = await withPlayAccount(env, ctx, async (auth, acct) => {
-              await acceptTosOnce(auth, acct);
-              return getDelivery(auth, acct, pkg, s);
-            });
-            const sdd = sr.out?.deliveryResponse?.appDeliveryData;
-            if (sdd?.downloadUrl) files.push({
-              name: s, type: "split", size: sdd.downloadSize || null,
-              url: `/api/download?p=${encodeURIComponent(pkg)}&s=${encodeURIComponent(s)}`,
-            });
-          } catch (e) { errors.push("split " + s + ": " + e.message); }
-        }
-        Object.assign(result, { ok: true, type: "xapk", files, source: "google-play" });
-      } else if (st !== undefined) {
-        errors.push("play delivery status=" + st);
-      } else {
-        errors.push("play delivery: no deliveryResponse");
-      }
-    } catch (e) {
-      errors.push("play pool: " + e.message);
-    }
-  } else {
-    errors.push("no accounts configured");
+      Object.assign(result, {
+        ok: true, type: "apk", size: r.out.downloadSize || null,
+        url: `/api/download?p=${encodeURIComponent(pkg)}`, source: "google-play",
+      });
+    } catch (e) { errors.push("play pool: " + e.message); }
   }
 
+  /* --- 3) External fallback --- */
   if (!result.ok) {
-    for (const provider of PROVIDERS) {
-      try {
-        const r = await provider.resolve(pkg);
-        if (r && r.url) { Object.assign(result, { ok: true, ...r }); break; }
-      } catch (e) { errors.push(provider.name + ": " + e.message); }
-    }
+    try {
+      Object.assign(result, { ok: true, type: "apk", name: pkg,
+        url: `https://apkcube.com/apk-downloader/?url=${encodeURIComponent(pkg)}`,
+        source: "apkcube-fallback" });
+    } catch (e) { errors.push("fallback: " + e.message); }
   }
-
-  if (!result.ok)
-    return json({ ...result, error: "Package not available in any source.", ...(debug ? { errors, meta } : {}) }, 404);
 
   const payload = debug ? { ...result, errors } : result;
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(payload), {
@@ -220,37 +111,90 @@ async function handleResolve(request, url, env, ctx) {
   return json(payload);
 }
 
-/* ============================== download ============================== */
+/* ==================== APKPure app-API ==================== */
 
-async function handleDownload(request, url, env, ctx) {
-  const pkg = (url.searchParams.get("p") || "").trim();
-  const split = url.searchParams.get("s") || null;
-  if (!PKG_RE.test(pkg)) return json({ ok: false, error: "bad package" }, 400);
-  if (!getPool(env).length) return json({ ok: false, error: "Play pool not configured" }, 500);
+/**
+ * Calls the mobile API, parses the protobuf bytes by extracting printable
+ * strings (no protobuf lib needed), returns {downloadUrl, type, version,
+ * name, icon, size}.
+ */
+async function getPure(pkg) {
+  const r = await fetch(`https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name=${encodeURIComponent(pkg)}`, {
+    headers: PURE_HEADERS,
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const buf = await r.arrayBuffer();
+  const text = toLatin1(buf);
+  const urls = text.match(/https:\/\/download\.pureapk\.com\/[ -~]+/g) || [];
+  if (!urls.length) {
+    if (/INVALID_COMMAND|challenge|Just a moment/i.test(text)) throw new Error("api rejected request");
+    throw new Error("no download url in response");
+  }
+  // classify candidates by their decoded filename (_fn is base64)
+  let best = null;
+  for (const raw of urls) {
+    const u = raw.split('"')[0];
+    const fn = decodeFnParam(u);
+    const isXapk = /xapk/i.test(fn || u);
+    const cand = { url: u, type: isXapk ? "xapk" : "apk", filename: fn || "" };
+    if (!best || (best.type === "xapk" && cand.type === "apk")) best = cand; // prefer APK
+  }
+  const info = best;
 
+  // version + display name from the decoded filename
+  const vm = (info.filename || "").match(/v([0-9][0-9.]*)/i);
+  if (vm) info.version = vm[1].replace(/\.$/, "");
+  const nm = (info.filename || "").match(/^[^_]+/);
+  if (nm && !/^\d/.test(nm[0])) info.name = nm[0].replace(/[_-]+$/, "");
+
+  // icon from the protobuf
+  const icon = (text.match(/https:\/\/image\.winudf\.com\/[^ -~]*icon[^ -~]*\.png[ -~]*/) ||
+                text.match(/https:\/\/image\.winudf\.com\/[^\s"']+/g) || [])
+    .filter(u => /icon/.test(u));
+  if (icon.length) info.icon = icon[icon.length - 1].split('"')[0];
+
+  // size via HEAD on the signed url (follows redirect to data.winudf.com)
   try {
-    const r = await withPlayAccount(env, ctx, async (auth, acct) => {
-      await acceptTosOnce(auth, acct);
-      const d = await getDelivery(auth, acct, pkg, split);
-      const dd = d?.deliveryResponse?.appDeliveryData;
-      if (!dd?.downloadUrl) throw new Error("no download url (status=" + d?.deliveryResponse?.status + ")");
-      return dd;
-    });
-    const dd = r.out;
-    const upstream = await fetch(dd.downloadUrl, {
-      headers: {
-        "user-agent": UA_FINSKY,
-        "accept-language": "en-US",
-        cookie: `${dd.downloadAuthCookieName}=${dd.downloadAuthCookieValue}`,
-      },
-      redirect: "follow",
-    });
-    if (!upstream.ok) return json({ ok: false, error: "upstream fetch failed: HTTP " + upstream.status }, 502);
+    const h = await fetch(info.url, { method: "HEAD", headers: PURE_HEADERS, redirect: "follow" });
+    const cl = Number(h.headers.get("content-length") || 0);
+    if (cl > 0) info.size = cl;
+    info.finalUrl = h.url || info.url;
+  } catch {}
 
-    const fname = `${pkg}${split ? "-" + split : ""}.apk`;
+  return { downloadUrl: info.url, type: info.type, version: info.version || null,
+           name: info.name || null, icon: info.icon || null, size: info.size || null };
+}
+
+function decodeFnParam(u) {
+  try {
+    const m = u.match(/[?&]_fn=([^&]+)/);
+    if (!m) return null;
+    return atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+  } catch { return null; }
+}
+
+function toLatin1(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunk, bytes.length)));
+  }
+  return s;
+}
+
+/** Stream the real file through our domain. */
+async function handlePureDownload(request, url, env, ctx) {
+  const pkg = (url.searchParams.get("p") || "").trim();
+  if (!PKG_RE.test(pkg)) return json({ ok: false, error: "bad package" }, 400);
+  try {
+    const pure = await getPure(pkg);
+    const upstream = await fetch(pure.downloadUrl, { headers: PURE_HEADERS, redirect: "follow" });
+    if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
+    const fname = `${pkg}${pure.version ? "-" + pure.version : ""}${pure.type === "xapk" ? ".xapk" : ".apk"}`;
     const h = new Headers(upstream.headers);
     h.set("content-disposition", `attachment; filename="${fname}"`);
-    h.set("cache-control", "public, max-age=86400");
+    h.set("cache-control", "public, max-age=3600");
     h.delete("set-cookie");
     return new Response(upstream.body, { status: 200, headers: h });
   } catch (e) {
@@ -258,66 +202,73 @@ async function handleDownload(request, url, env, ctx) {
   }
 }
 
-/* ============================== Play helpers ============================== */
+/* ==================== Google Play pool (backup) ==================== */
+
+function getPool(env) {
+  if (env.GPLAY_ACCOUNTS) {
+    try {
+      const list = JSON.parse(env.GPLAY_ACCOUNTS);
+      if (Array.isArray(list))
+        return list.filter(a => a && a.email && a.password && a.deviceId)
+          .map((a, i) => ({ idx: i, email: a.email, password: a.password, deviceId: a.deviceId }));
+    } catch {}
+  }
+  if (env.GPLAY_EMAIL && env.GPLAY_PASSWORD && env.GPLAY_DEVICE_ID)
+    return [{ idx: 0, email: env.GPLAY_EMAIL, password: env.GPLAY_PASSWORD, deviceId: env.GPLAY_DEVICE_ID }];
+  return [];
+}
+
+const cache_ = () => caches.default;
+
+async function withPlayAccount(env, ctx, fn) {
+  const pool = getPool(env);
+  if (!pool.length) throw new Error("no accounts configured");
+  for (const acct of pool) {
+    try {
+      const auth = await getAuth(env, ctx, acct);
+      const out = await fn(auth, acct);
+      return { auth, acct, out };
+    } catch (e) {
+      if (/Auth|BadAuthentication|NeedsBrowser|Captcha|no Auth token/.test(e.message))
+        await startCooldown(env, acct);
+    }
+  }
+  throw new Error("all accounts unavailable");
+}
 
 async function getAuth(env, ctx, acct) {
   const cache = cache_();
   const key = new Request(`https://cache.local/auth/${acct.deviceId}`);
   const hit = await cache.match(key);
   if (hit) return (await hit.json()).auth;
-
-  // Try the standard credential layouts one by one — Google accepts only one
-  // of these depending on how the account was created / secured.
-  const user = acct.email.includes("@") ? acct.email.slice(0, acct.email.indexOf("@")) : acct.email;
-  const pwSpaced = acct.password.replace(/(.{4})(?=.)/g, "$1 ");
-  const variants = [
-    { accountType: "HOSTED_OR_GOOGLE", email: acct.email,  passwd: acct.password },
-    { accountType: "GOOGLE",           email: acct.email,  passwd: acct.password },
-    { accountType: "HOSTED_OR_GOOGLE", email: user,        passwd: acct.password },
-    { accountType: "HOSTED_OR_GOOGLE", email: acct.email,  passwd: pwSpaced },
-  ];
-  const fails = [];
-  for (const v of variants) {
-    const body = new URLSearchParams({
-      Email: v.email,
-      Passwd: v.passwd,
-      service: "androidmarket",
-      accountType: v.accountType,
-      has_permission: "1",
-      add_account: "1",
-      androidId: acct.deviceId,
-      device_country: "us",
-      lang: "en_US",
-      client_sig: CLIENT_SIG,
-    }).toString();
-    const r = await fetch(AUTH_URL, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": UA_FINSKY },
-      body,
-    });
-    const text = await r.text();
-    const auth = (text.match(/^Auth=(.+)$/m) || [])[1];
-    if (auth) {
-      ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ auth }), {
-        headers: { "content-type": "application/json", "cache-control": "max-age=43200" },
-      })));
-      return auth;
-    }
-    const raw = (text.match(/Error=\w+[^\n]*/) || ["no Error line"])[0]
-      .replace(/([A-Za-z0-9_-]{20,})/g, "[redacted]").slice(0, 200);
-    fails.push(`${v.accountType}/${v.email.slice(0, 3)}…/${v.passwd === acct.password ? "pw" : "pw-spaced"}: ${raw}`);
+  const body = new URLSearchParams({
+    Email: acct.email, Passwd: acct.password, service: "androidmarket",
+    accountType: "HOSTED_OR_GOOGLE", has_permission: "1", add_account: "1",
+    androidId: acct.deviceId, device_country: "us", lang: "en_US", client_sig: CLIENT_SIG,
+  }).toString();
+  const r = await fetch(AUTH_URL, { method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": UA_FINSKY }, body });
+  const text = await r.text();
+  if (/Error=\w+/.test(text) && !/^Auth=/m.test(text)) {
+    const raw = text.replace(/([A-Za-z0-9_-]{20,})/g, "[redacted]").slice(0, 200);
+    throw new Error((text.match(/Error=(\w+)/) || [])[1] + " | raw=" + raw);
   }
-  throw new Error("BadAuthentication | tried 4 layouts | " + fails.join(" || "));
+  const auth = (text.match(/^Auth=(.+)$/m) || [])[1];
+  if (!auth) throw new Error("no Auth token");
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify({ auth }), {
+    headers: { "content-type": "application/json", "cache-control": "max-age=43200" } })));
+  return auth;
+}
+
+async function startCooldown(env, acct) {
+  await cache_().put(new Request(`https://cache.local/cool/${acct.deviceId}`),
+    new Response(JSON.stringify({ until: Date.now() + COOLDOWN_MS }),
+      { headers: { "cache-control": "max-age=3600" } }));
 }
 
 function baseHeaders(auth, acct) {
-  return {
-    "user-agent": UA_FINSKY,
-    "accept-language": "en-US",
-    authorization: "Login=" + auth,
-    "x-dfe-device-id": acct.deviceId,
-    "x-dfe-client-id": "Android-Market",
-  };
+  return { "user-agent": UA_FINSKY, "accept-language": "en-US",
+    authorization: "Login=" + auth, "x-dfe-device-id": acct.deviceId, "x-dfe-client-id": "Android-Market" };
 }
 
 async function acceptTosOnce(auth, acct) {
@@ -333,56 +284,39 @@ async function getDelivery(auth, acct, pkg, split) {
   if (split) { q.set("ot", "1"); q.set("split", split); }
   const r = await fetch(`${FDFE}/delivery?${q}`, { headers: baseHeaders(auth, acct) });
   if (!r.ok) throw new Error("fdfe HTTP " + r.status);
-  const j = await r.json();
-  return j?.preFetch || j;
+  return (await r.json())?.preFetch || {};
 }
 
-/* ============================== metadata + fallbacks ============================== */
-
-async function getPlayMeta(pkg) {
-  const out = {};
+async function handlePlayDownload(request, url, env, ctx) {
+  const pkg = (url.searchParams.get("p") || "").trim();
+  const split = url.searchParams.get("s") || null;
+  if (!PKG_RE.test(pkg) || !getPool(env).length) return json({ ok: false, error: "not configured" }, 400);
   try {
-    const r = await fetch(`https://play.google.com/store/apps/details?id=${encodeURIComponent(pkg)}&hl=en&gl=US`,
-      { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" } });
-    if (!r.ok) return out;
-    const html = await r.text();
-    const t = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    if (t) out.name = t[1].replace(/\s*-\s*(Apps|Applications) on Google Play\s*$/i, "").trim();
-    const i = html.match(/<meta property="og:image" content="([^"]+)"/i);
-    if (i) out.icon = i[1];
-    const v = html.match(/\[\[\["(\d+(?:\.\d+){1,3})"\]\]/);
-    if (v) out.version = v[1];
-  } catch {}
-  return out;
+    const r = await withPlayAccount(env, ctx, async (auth, acct) => {
+      await acceptTosOnce(auth, acct);
+      const d = await getDelivery(auth, acct, pkg, split);
+      const dd = d?.deliveryResponse?.appDeliveryData;
+      if (!dd?.downloadUrl) throw new Error("no url (status=" + d?.deliveryResponse?.status + ")");
+      return dd;
+    });
+    const upstream = await fetch(r.out.downloadUrl, {
+      headers: { "user-agent": UA_FINSKY, cookie: `${r.out.downloadAuthCookieName}=${r.out.downloadAuthCookieValue}` },
+      redirect: "follow" });
+    if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
+    const fname = `${pkg}${split ? "-" + split : ""}.apk`;
+    const h = new Headers(upstream.headers);
+    h.set("content-disposition", `attachment; filename="${fname}"`);
+    h.delete("set-cookie");
+    return new Response(upstream.body, { status: 200, headers: h });
+  } catch (e) { return json({ ok: false, error: "download failed: " + e.message }, 502); }
 }
 
-const PROVIDERS = [
-  {
-    name: "apkpure-direct-apk",
-    async resolve(pkg) {
-      const u = `https://d.apkpure.com/b/APK/${encodeURIComponent(pkg)}?version=latest`;
-      const r = await fetch(u, { method: "HEAD", redirect: "follow" });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const ct = (r.headers.get("content-type") || "").toLowerCase();
-      if (/text\/html/.test(ct)) throw new Error("challenge page");
-      return { url: r.url || u, type: "apk", size: Number(r.headers.get("content-length") || 0) || null };
-    },
-  },
-  {
-    name: "apkcube-fallback",
-    async resolve(pkg) {
-      return { url: `https://apkcube.com/apk-downloader/?url=${encodeURIComponent(pkg)}`, type: "apk", name: "Open source page" };
-    },
-  },
-];
+/* ==================== misc ==================== */
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=300",
-      "access-control-allow-origin": "*",
-    },
+    headers: { "content-type": "application/json; charset=utf-8",
+      "cache-control": "public, max-age=300", "access-control-allow-origin": "*" },
   });
 }
