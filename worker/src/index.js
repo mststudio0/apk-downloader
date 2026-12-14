@@ -285,9 +285,11 @@ async function getAuth(env, ctx, acct) {
     body,
   });
   const text = await r.text();
-  if (/Error=NeedsBrowser|Error=Captcha|Error=BadAuthentication/.test(text)) {
+  if (/Error=\w+/.test(text) && !/^Auth=/m.test(text)) {
+    // surface Google's raw response (no tokens inside) so debug=1 shows the real cause
+    const raw = text.replace(/([A-Za-z0-9_-]{20,})/g, "[redacted]").slice(0, 300);
     const kind = (text.match(/Error=(\w+)/) || [])[1] || "auth error";
-    throw new Error(kind + (kind === "BadAuthentication" ? " (wrong email/password — use App Password)" : " (account needs verification)"));
+    throw new Error(kind + " | raw=" + raw);
   }
   const auth = (text.match(/^Auth=(.+)$/m) || [])[1];
   if (!auth) throw new Error("no Auth token in response");
