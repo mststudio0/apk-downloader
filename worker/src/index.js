@@ -76,7 +76,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v452/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v453/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -325,7 +325,12 @@ async function getAptoide(pkg) {
   });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const d = await r.json();
-  const data = d?.nodes?.data;
+  // aptoide returns TWO different shapes: app in nodes.data, or in
+  // nodes.meta.data with versions under nodes.versions — accept both.
+  const nodes = d?.nodes || {};
+  const candidates = [nodes.data, nodes.meta?.data].filter(x => x && typeof x === "object");
+  const data = candidates.find(x => x?.file?.path) ||
+               (nodes.versions?.list || []).find(v => v?.file?.path);
   if (!data?.file?.path) throw new Error(d?.errors?.[0] || "not found on aptoide");
   return {
     url: data.file.path,
