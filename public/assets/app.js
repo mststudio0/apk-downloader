@@ -73,7 +73,7 @@
     var meta = [];
     if (r.version) meta.push(MSG[LANG].version + ": " + esc(r.version));
     if (size) meta.push(MSG[LANG].size + ": " + esc(size));
-    if (r.source) meta.push(MSG[LANG].from + ": " + esc(r.source));
+    // source intentionally hidden from users — never display third-party brand names
     var badge = r.type === "xapk" ? '<span class="tag">XAPK</span>' : '<span class="tag">APK</span>';
 
     var html =
