@@ -76,7 +76,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v45/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v452/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -138,13 +138,11 @@ async function handleResolve(request, url, env, ctx) {
     } catch (e) { errors.push("play pool: " + e.message); }
   }
 
-  /* --- 4) External fallback --- */
+  /* --- 4) nothing found anywhere: tell the user, never bounce to a
+         third-party site (no free ad views for anyone) --- */
   if (!result.ok) {
-    try {
-      Object.assign(result, { ok: true, type: "apk", name: pkg,
-        url: `https://apkcube.com/apk-downloader/?url=${encodeURIComponent(pkg)}`,
-        source: "apkcube-fallback" });
-    } catch (e) { errors.push("fallback: " + e.message); }
+    return json({ ok: false, error: "not_found",
+      message: "No APK found for this package name in any source. Check the spelling (e.g. com.whatsapp)." });
   }
 
   // never expose third-party source brands to end users; real names only in debug
@@ -288,7 +286,7 @@ async function handlePureDownload(request, url, env, ctx) {
     ctx.waitUntil(markSource(env, ctx, "apkpure", null));
     pure.profile = pure.profile ?? 0;
     const upstream = await fetch(pure.downloadUrl, { headers: pure.profile ? pureHeaders(pure.profile) : pureHeaders(0), redirect: "follow" });
-    if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
+    if (!upstream.ok) throw new Error("upstream HTTP " + upstream.status);
     const fname = `${pkg}${pure.version ? "-" + pure.version : ""}${pure.type === "xapk" ? ".xapk" : ".apk"}`;
     const h = new Headers(upstream.headers);
     h.set("content-disposition", `attachment; filename="${fname}"`);
@@ -296,7 +294,20 @@ async function handlePureDownload(request, url, env, ctx) {
     h.delete("set-cookie");
     return new Response(upstream.body, { status: 200, headers: h });
   } catch (e) {
-    return json({ ok: false, error: "download failed: " + e.message }, 502);
+    // silent source switch: if the APKPure path fails (403 etc.), serve the
+    // same file from Aptoide through OUR domain — user never notices.
+    try {
+      const ap = await getAptoide(pkg);
+      const up2 = await fetch(ap.url, { redirect: "follow" });
+      if (!up2.ok) throw new Error("HTTP " + up2.status);
+      const h2 = new Headers(up2.headers);
+      h2.set("content-disposition", `attachment; filename="${pkg}${ap.version ? "-" + ap.version : ""}.apk"`);
+      h2.set("cache-control", "public, max-age=3600");
+      h2.delete("set-cookie");
+      return new Response(up2.body, { status: 200, headers: h2 });
+    } catch (e2) {
+      return json({ ok: false, error: "download failed: " + e.message + " | mirror: " + e2.message }, 502);
+    }
   }
 }
 
@@ -341,7 +352,20 @@ async function handleAptoideDownload(request, url, env, ctx) {
     h.delete("set-cookie");
     return new Response(upstream.body, { status: 200, headers: h });
   } catch (e) {
-    return json({ ok: false, error: "download failed: " + e.message }, 502);
+    // silent source switch: if the APKPure path fails (403 etc.), serve the
+    // same file from Aptoide through OUR domain — user never notices.
+    try {
+      const ap = await getAptoide(pkg);
+      const up2 = await fetch(ap.url, { redirect: "follow" });
+      if (!up2.ok) throw new Error("HTTP " + up2.status);
+      const h2 = new Headers(up2.headers);
+      h2.set("content-disposition", `attachment; filename="${pkg}${ap.version ? "-" + ap.version : ""}.apk"`);
+      h2.set("cache-control", "public, max-age=3600");
+      h2.delete("set-cookie");
+      return new Response(up2.body, { status: 200, headers: h2 });
+    } catch (e2) {
+      return json({ ok: false, error: "download failed: " + e.message + " | mirror: " + e2.message }, 502);
+    }
   }
 }
 
