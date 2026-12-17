@@ -76,7 +76,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v453/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v454/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -165,9 +165,13 @@ async function handleResolve(request, url, env, ctx) {
  */
 async function getPure(pkg) {
   let lastErr = null;
-  for (let i = 0; i < PURE_PROFILES.length; i++) {
-    try { return await pureAttempt(pkg, pureHeaders(i), i); }
-    catch (e) { lastErr = e; }
+  // two rounds over all profiles: transient 403/rate-limit hiccups usually
+  // clear on the next attempt from the same edge
+  for (let round = 0; round < 2; round++) {
+    for (let i = 0; i < PURE_PROFILES.length; i++) {
+      try { return await pureAttempt(pkg, pureHeaders(i + round), i + round); }
+      catch (e) { lastErr = e; }
+    }
   }
   // SELF-HEAL: upstream changed its protocol? pull fresh client values
   // straight from the open-source apkeep repo and retry with them.
