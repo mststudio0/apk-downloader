@@ -75,7 +75,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v42/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v44/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -197,15 +197,21 @@ async function pureAttempt(pkg, headers, profileIdx) {  // profileIdx: number or
     if (/INVALID_COMMAND|challenge|Just a moment/i.test(text)) throw new Error("api rejected request");
     throw new Error("no download url in response");
   }
-  // classify candidates by their decoded filename (_fn is base64)
+  // classify candidates by their decoded filename (_fn is base64).
+  // IMPORTANT: skip non-file URLs (.torrent etc.) — apkpure injects torrent
+  // links into the protobuf; grabbing one serves a 7KB file, not the app.
   let best = null;
   for (const raw of urls) {
-    const u = raw.split('"')[0];
+    const u = raw.split('"')[0].trim();
+    if (/\.torrent([?&]|$)/i.test(u)) continue;
     const fn = decodeFnParam(u);
+    if (fn && !/\.(apk|xapk)$/i.test(fn.trim())) continue;
+    if (!fn && !/\.(apk|xapk)([?&]|$)/i.test(u)) continue;
     const isXapk = /xapk/i.test(fn || u);
-    const cand = { url: u, type: isXapk ? "xapk" : "apk", filename: fn || "" };
+    const cand = { url: u, type: isXapk ? "xapk" : "apk", filename: (fn || "").trim() };
     if (!best || (best.type === "xapk" && cand.type === "apk")) best = cand; // prefer APK
   }
+  if (!best) throw new Error("no real apk/xapk url (only torrents/other)");
   const info = best;
 
   // version + display name from the decoded filename
