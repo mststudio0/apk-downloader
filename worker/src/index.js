@@ -56,13 +56,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
-    if (url.pathname === "/api/adl") return handleAptoideDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
       return json({ ok: true, service: "apk-resolver-v4.5", poolSize: getPool(env).length,
         sources: { "apkpure-app-api": { ok: pure.ok, restingUntil: pure.until || null, lastError: pure.error || null } },
-        profiles: PURE_PROFILES.length, ts: Date.now() });
+        mirror: env.PURE_MIRROR ? "configured" : "not configured", profiles: PURE_PROFILES.length, ts: Date.now() });
     }
     return json({ ok: false, error: "not_found" }, 404);
   },
@@ -76,7 +75,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v454/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v46/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -105,22 +104,6 @@ async function handleResolve(request, url, env, ctx) {
     ctx.waitUntil(markSource(env, ctx, "apkpure", e));
   }
 
-  /* --- 2) Aptoide official open API (independent source, JSON, no challenge) --- */
-  if (!result.ok) {
-    try {
-      const ap = await getAptoide(pkg);
-      Object.assign(result, {
-        ok: true, name: ap.name || pkg, icon: ap.icon, version: ap.version,
-        size: ap.size, type: "apk", url: `/api/adl?p=${encodeURIComponent(pkg)}`,
-        source: "aptoide-official-api",
-      });
-      ctx.waitUntil(markSource(env, ctx, "aptoide", null));
-    } catch (e) {
-      errors.push("aptoide: " + e.message);
-      ctx.waitUntil(markSource(env, ctx, "aptoide", e));
-    }
-  }
-
   /* --- 3) Google Play delivery pool (backup) --- */
   if (!result.ok && getPool(env).length) {
     try {
@@ -146,8 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   }
 
   // never expose third-party source brands to end users; real names only in debug
-  const NEUTRAL = { "apkpure-app-api": "direct", "aptoide-official-api": "direct",
-                    "google-play": "direct", "apkcube-fallback": "direct" };
+  const NEUTRAL = { "apkpure-app-api": "direct", "google-play": "direct", "apkcube-fallback": "direct" };
   const pub = { ...result, source: NEUTRAL[result.source] || "direct" };
   const payload = debug ? { ...result, errors } : pub;
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(payload), {
@@ -215,10 +197,29 @@ async function getPureCached(env, ctx, pkg) {
   const key = new Request(`https://cache.local/pure/${pkg}`);
   const hit = await cache.match(key);
   if (hit) return await hit.json();
-  const out = await getPure(pkg);
+  let out = null;
+  try {
+    out = await getPure(pkg);
+    ctx.waitUntil(markSource(env, ctx, "apkpure", null));
+  } catch (e) {
+    // our edge got challenged (403 etc.) → same protocol, different egress IP
+    ctx.waitUntil(markSource(env, ctx, "apkpure", e));
+    out = await pureViaMirror(env, pkg);
+  }
   ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), {
     headers: { "content-type": "application/json", "cache-control": "max-age=1800" } })));
   return out;
+}
+
+/** Same APKPure protocol executed by our Vercel mirror (independent egress IPs). */
+async function pureViaMirror(env, pkg) {
+  if (!env.PURE_MIRROR) throw new Error("no mirror configured");
+  const r = await fetch(`${env.PURE_MIRROR.replace(/\/$/, "")}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
+    headers: { "accept": "application/json" } });
+  if (!r.ok) throw new Error("mirror HTTP " + r.status);
+  const m = await r.json();
+  if (!m.ok || !m.downloadUrl) throw new Error("mirror: " + (m.error || "no url"));
+  return m;
 }
 
 async function pureAttempt(pkg, headers, profileIdx) {  // profileIdx: number or "healed"
@@ -309,80 +310,16 @@ async function handlePureDownload(request, url, env, ctx) {
     h.delete("set-cookie");
     return new Response(upstream.body, { status: 200, headers: h });
   } catch (e) {
-    // silent source switch: if the APKPure path fails (403 etc.), serve the
-    // same file from Aptoide through OUR domain — user never notices.
+    // silent retry through the Vercel mirror (different egress IPs)
     try {
-      const ap = await getAptoide(pkg);
-      const up2 = await fetch(ap.url, { redirect: "follow" });
-      if (!up2.ok) throw new Error("HTTP " + up2.status);
-      const h2 = new Headers(up2.headers);
-      h2.set("content-disposition", `attachment; filename="${pkg}${ap.version ? "-" + ap.version : ""}.apk"`);
-      h2.set("cache-control", "public, max-age=3600");
-      h2.delete("set-cookie");
-      return new Response(up2.body, { status: 200, headers: h2 });
-    } catch (e2) {
-      return json({ ok: false, error: "download failed: " + e.message + " | mirror: " + e2.message }, 502);
-    }
-  }
-}
-
-/* ==================== Aptoide official open API (source #2) ==================== */
-
-/**
- * Aptoide exposes a documented PUBLIC API (ws75.aptoide.com/api/7) — designed
- * for third-party clients, no fingerprinting, no challenge, plain JSON.
- * This is our independent fallback: a completely separate ecosystem from
- * APKPure (own stores, own CDN pool.apk.aptoide.com, own scanning).
- */
-async function getAptoide(pkg) {
-  const r = await fetch(`https://ws75.aptoide.com/api/7/app/get/package_name=${encodeURIComponent(pkg)}`, {
-    headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", "accept": "application/json" },
-  });
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  const d = await r.json();
-  // aptoide returns TWO different shapes: app in nodes.data, or in
-  // nodes.meta.data with versions under nodes.versions — accept both.
-  const nodes = d?.nodes || {};
-  const candidates = [nodes.data, nodes.meta?.data].filter(x => x && typeof x === "object");
-  const data = candidates.find(x => x?.file?.path) ||
-               (nodes.versions?.list || []).find(v => v?.file?.path);
-  if (!data?.file?.path) throw new Error(d?.errors?.[0] || "not found on aptoide");
-  return {
-    url: data.file.path,
-    name: data.name || null,
-    version: data.file.vername || null,
-    size: data.file.filesize || null,
-    icon: data.icon || null,
-    type: "apk",
-  };
-}
-
-/** Stream an Aptoide-hosted APK through our domain. */
-async function handleAptoideDownload(request, url, env, ctx) {
-  const pkg = (url.searchParams.get("p") || "").trim();
-  if (!PKG_RE.test(pkg)) return json({ ok: false, error: "bad package" }, 400);
-  try {
-    const ap = await getAptoide(pkg);
-    const upstream = await fetch(ap.url, { redirect: "follow" });
-    if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
-    const fname = `${pkg}${ap.version ? "-" + ap.version : ""}.apk`;
-    const h = new Headers(upstream.headers);
-    h.set("content-disposition", `attachment; filename="${fname}"`);
-    h.set("cache-control", "public, max-age=3600");
-    h.delete("set-cookie");
-    return new Response(upstream.body, { status: 200, headers: h });
-  } catch (e) {
-    // silent source switch: if the APKPure path fails (403 etc.), serve the
-    // same file from Aptoide through OUR domain — user never notices.
-    try {
-      const ap = await getAptoide(pkg);
-      const up2 = await fetch(ap.url, { redirect: "follow" });
-      if (!up2.ok) throw new Error("HTTP " + up2.status);
-      const h2 = new Headers(up2.headers);
-      h2.set("content-disposition", `attachment; filename="${pkg}${ap.version ? "-" + ap.version : ""}.apk"`);
-      h2.set("cache-control", "public, max-age=3600");
-      h2.delete("set-cookie");
-      return new Response(up2.body, { status: 200, headers: h2 });
+      const m = await pureViaMirror(env, pkg);
+      const upstream = await fetch(m.downloadUrl, { headers: headersFromProfile(m.profile), redirect: "follow" });
+      if (!upstream.ok) throw new Error("HTTP " + upstream.status);
+      const h = new Headers(upstream.headers);
+      h.set("content-disposition", `attachment; filename="${pkg}${m.version ? "-" + m.version : ""}${m.type === "xapk" ? ".xapk" : ".apk"}"`);
+      h.set("cache-control", "public, max-age=3600");
+      h.delete("set-cookie");
+      return new Response(upstream.body, { status: 200, headers: h });
     } catch (e2) {
       return json({ ok: false, error: "download failed: " + e.message + " | mirror: " + e2.message }, 502);
     }
