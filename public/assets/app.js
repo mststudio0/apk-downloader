@@ -114,7 +114,7 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
         if (d && d.ok && (d.url || (d.files && d.files.length))) showResult(d);
-        else showError((d && d.error) || MSG[LANG].notFound);
+        else showError((d && d.message) || MSG[LANG].notFound);
       })
       .catch(function () { showError(MSG[LANG].network); })
       .finally(function () { btn.disabled = false; });
