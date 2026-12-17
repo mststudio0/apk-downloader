@@ -87,7 +87,7 @@ async function handleResolve(request, url, env, ctx) {
   const pureH = await sourceHealth(env, "apkpure");
   try {
     if (pureH.ok === false && Date.now() < pureH.until) throw new Error("source resting (" + (pureH.error || "") + ")");
-    const pure = await getPure(pkg);
+    const pure = await getPureCached(env, ctx, pkg);
     ctx.waitUntil(markSource(env, ctx, "apkpure", null));
     pure.profile = pure.profile ?? 0;
     Object.assign(result, {
@@ -210,6 +210,17 @@ function headersFromProfile(p) {
   return { ...PURE_HEADERS_BASE, "user-agent": p.ua, "x-sv": p.sv, "x-cv": p.cv };
 }
 
+async function getPureCached(env, ctx, pkg) {
+  const cache = cache_();
+  const key = new Request(`https://cache.local/pure/${pkg}`);
+  const hit = await cache.match(key);
+  if (hit) return await hit.json();
+  const out = await getPure(pkg);
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out), {
+    headers: { "content-type": "application/json", "cache-control": "max-age=1800" } })));
+  return out;
+}
+
 async function pureAttempt(pkg, headers, profileIdx) {  // profileIdx: number or "healed"
   const r = await fetch(`https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name=${encodeURIComponent(pkg)}`, { headers });
   if (!r.ok) throw new Error("HTTP " + r.status);
@@ -286,7 +297,7 @@ async function handlePureDownload(request, url, env, ctx) {
   const pureH = await sourceHealth(env, "apkpure");
   try {
     if (pureH.ok === false && Date.now() < pureH.until) throw new Error("source resting (" + (pureH.error || "") + ")");
-    const pure = await getPure(pkg);
+    const pure = await getPureCached(env, ctx, pkg);
     ctx.waitUntil(markSource(env, ctx, "apkpure", null));
     pure.profile = pure.profile ?? 0;
     const upstream = await fetch(pure.downloadUrl, { headers: pure.profile ? pureHeaders(pure.profile) : pureHeaders(0), redirect: "follow" });
