@@ -56,10 +56,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
+    if (url.pathname === "/api/adl") return handleAptoideDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
-      return json({ ok: true, service: "apk-resolver-v4.2", poolSize: getPool(env).length,
+      return json({ ok: true, service: "apk-resolver-v4.5", poolSize: getPool(env).length,
         sources: { "apkpure-app-api": { ok: pure.ok, restingUntil: pure.until || null, lastError: pure.error || null } },
         profiles: PURE_PROFILES.length, ts: Date.now() });
     }
@@ -75,7 +76,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v44/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v45/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -104,7 +105,23 @@ async function handleResolve(request, url, env, ctx) {
     ctx.waitUntil(markSource(env, ctx, "apkpure", e));
   }
 
-  /* --- 2) Google Play delivery pool (backup) --- */
+  /* --- 2) Aptoide official open API (independent source, JSON, no challenge) --- */
+  if (!result.ok) {
+    try {
+      const ap = await getAptoide(pkg);
+      Object.assign(result, {
+        ok: true, name: ap.name || pkg, icon: ap.icon, version: ap.version,
+        size: ap.size, type: "apk", url: `/api/adl?p=${encodeURIComponent(pkg)}`,
+        source: "aptoide-official-api",
+      });
+      ctx.waitUntil(markSource(env, ctx, "aptoide", null));
+    } catch (e) {
+      errors.push("aptoide: " + e.message);
+      ctx.waitUntil(markSource(env, ctx, "aptoide", e));
+    }
+  }
+
+  /* --- 3) Google Play delivery pool (backup) --- */
   if (!result.ok && getPool(env).length) {
     try {
       const r = await withPlayAccount(env, ctx, async (auth, acct) => {
@@ -121,7 +138,7 @@ async function handleResolve(request, url, env, ctx) {
     } catch (e) { errors.push("play pool: " + e.message); }
   }
 
-  /* --- 3) External fallback --- */
+  /* --- 4) External fallback --- */
   if (!result.ok) {
     try {
       Object.assign(result, { ok: true, type: "apk", name: pkg,
@@ -130,7 +147,11 @@ async function handleResolve(request, url, env, ctx) {
     } catch (e) { errors.push("fallback: " + e.message); }
   }
 
-  const payload = debug ? { ...result, errors } : result;
+  // never expose third-party source brands to end users; real names only in debug
+  const NEUTRAL = { "apkpure-app-api": "direct", "aptoide-official-api": "direct",
+                    "google-play": "direct", "apkcube-fallback": "direct" };
+  const pub = { ...result, source: NEUTRAL[result.source] || "direct" };
+  const payload = debug ? { ...result, errors } : pub;
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(payload), {
     headers: { "content-type": "application/json", "cache-control": `max-age=${CACHE_TTL}` },
   })));
@@ -269,6 +290,51 @@ async function handlePureDownload(request, url, env, ctx) {
     const upstream = await fetch(pure.downloadUrl, { headers: pure.profile ? pureHeaders(pure.profile) : pureHeaders(0), redirect: "follow" });
     if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
     const fname = `${pkg}${pure.version ? "-" + pure.version : ""}${pure.type === "xapk" ? ".xapk" : ".apk"}`;
+    const h = new Headers(upstream.headers);
+    h.set("content-disposition", `attachment; filename="${fname}"`);
+    h.set("cache-control", "public, max-age=3600");
+    h.delete("set-cookie");
+    return new Response(upstream.body, { status: 200, headers: h });
+  } catch (e) {
+    return json({ ok: false, error: "download failed: " + e.message }, 502);
+  }
+}
+
+/* ==================== Aptoide official open API (source #2) ==================== */
+
+/**
+ * Aptoide exposes a documented PUBLIC API (ws75.aptoide.com/api/7) — designed
+ * for third-party clients, no fingerprinting, no challenge, plain JSON.
+ * This is our independent fallback: a completely separate ecosystem from
+ * APKPure (own stores, own CDN pool.apk.aptoide.com, own scanning).
+ */
+async function getAptoide(pkg) {
+  const r = await fetch(`https://ws75.aptoide.com/api/7/app/get/package_name=${encodeURIComponent(pkg)}`, {
+    headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", "accept": "application/json" },
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const d = await r.json();
+  const data = d?.nodes?.data;
+  if (!data?.file?.path) throw new Error(d?.errors?.[0] || "not found on aptoide");
+  return {
+    url: data.file.path,
+    name: data.name || null,
+    version: data.file.vername || null,
+    size: data.file.filesize || null,
+    icon: data.icon || null,
+    type: "apk",
+  };
+}
+
+/** Stream an Aptoide-hosted APK through our domain. */
+async function handleAptoideDownload(request, url, env, ctx) {
+  const pkg = (url.searchParams.get("p") || "").trim();
+  if (!PKG_RE.test(pkg)) return json({ ok: false, error: "bad package" }, 400);
+  try {
+    const ap = await getAptoide(pkg);
+    const upstream = await fetch(ap.url, { redirect: "follow" });
+    if (!upstream.ok) return json({ ok: false, error: "upstream HTTP " + upstream.status }, 502);
+    const fname = `${pkg}${ap.version ? "-" + ap.version : ""}.apk`;
     const h = new Headers(upstream.headers);
     h.set("content-disposition", `attachment; filename="${fname}"`);
     h.set("cache-control", "public, max-age=3600");
