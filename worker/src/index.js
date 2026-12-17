@@ -75,7 +75,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v46/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v461/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -215,7 +215,8 @@ async function getPureCached(env, ctx, pkg) {
 async function pureViaMirror(env, pkg) {
   if (!env.PURE_MIRROR) throw new Error("no mirror configured");
   const r = await fetch(`${env.PURE_MIRROR.replace(/\/$/, "")}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
-    headers: { "accept": "application/json" } });
+    headers: { "accept": "application/json",
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" } });
   if (!r.ok) throw new Error("mirror HTTP " + r.status);
   const m = await r.json();
   if (!m.ok || !m.downloadUrl) throw new Error("mirror: " + (m.error || "no url"));
@@ -310,16 +311,16 @@ async function handlePureDownload(request, url, env, ctx) {
     h.delete("set-cookie");
     return new Response(upstream.body, { status: 200, headers: h });
   } catch (e) {
-    // silent retry through the Vercel mirror (different egress IPs)
+    // silent retry: stream the SAME file through the Vercel mirror
+    // (different egress IPs) — user never notices
     try {
       const m = await pureViaMirror(env, pkg);
-      const upstream = await fetch(m.downloadUrl, { headers: headersFromProfile(m.profile), redirect: "follow" });
-      if (!upstream.ok) throw new Error("HTTP " + upstream.status);
-      const h = new Headers(upstream.headers);
+      const mid = await fetch(`${env.PURE_MIRROR.replace(/\/$/, "")}/api/dl?u=${encodeURIComponent(m.downloadUrl)}&p=${encodeURIComponent(m.profile ?? 0)}`, { redirect: "follow" });
+      if (!mid.ok) throw new Error("HTTP " + mid.status);
+      const h = new Headers(mid.headers);
       h.set("content-disposition", `attachment; filename="${pkg}${m.version ? "-" + m.version : ""}${m.type === "xapk" ? ".xapk" : ".apk"}"`);
-      h.set("cache-control", "public, max-age=3600");
       h.delete("set-cookie");
-      return new Response(upstream.body, { status: 200, headers: h });
+      return new Response(mid.body, { status: 200, headers: h });
     } catch (e2) {
       return json({ ok: false, error: "download failed: " + e.message + " | mirror: " + e2.message }, 502);
     }
