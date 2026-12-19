@@ -93,7 +93,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v493/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v494/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -602,18 +602,22 @@ async function handleHome(url, env, ctx) {
 </header>
 <section class="hero">
   <h1>Download Android Apps — <span style="color:#2563eb">No VPN Needed</span></h1>
-  <p class="meta">Search the catalog, or paste a Google Play link on the <a href="/index.html">direct downloader</a>.</p>
-  <form action="/search" style="margin:14px 0">
-    <input name="q" placeholder="Search apps… (e.g. whatsapp)" style="padding:12px;width:62%;border:1px solid var(--border,#ddd);border-radius:12px">
-    <button class="dl-btn" style="padding:12px 18px">Search</button>
+  <p class="meta">Paste a Google Play link or package name — the file downloads right here.</p>
+  <form id="dl-form" class="box" autocomplete="off" style="margin:14px 0">
+    <input id="pkg" name="pkg" type="text" inputmode="url" placeholder="https://play.google.com/store/apps/details?id=… or com.whatsapp"
+      style="padding:12px;width:62%;border:1px solid var(--border,#ddd);border-radius:12px">
+    <button id="go" class="dl-btn" style="padding:12px 18px">Get Download Link</button>
   </form>
+  <div id="result" class="result" hidden aria-live="polite"></div>
 </section>
+<h2>🔥 Trending apps</h2>
 <h2>🔥 Trending apps</h2>
 <div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
 <footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/privacy.html">privacy</a></footer>
+<script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
-    "cache-control": "public, max-age=300" } });
+    "cache-control": "public, max-age=60" } });
 }
 
 async function handleSearchPage(url, env, ctx) {
