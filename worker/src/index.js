@@ -54,6 +54,16 @@ const COOLDOWN_MS = 60 * 60 * 1000;
 export default {
   async scheduled(controller, env, ctx) { await refreshCatalog(env, ctx); },
   async fetch(request, env, ctx) {
+    try {
+      return await this.route(request, env, ctx);
+    } catch (e) {
+      // never crash with 1101 — always surface the real error text
+      return new Response("WORKER-ERR: " + String((e && e.message) || e), {
+        status: 500, headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
+  },
+
+  async route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
@@ -83,7 +93,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v491/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v492/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
