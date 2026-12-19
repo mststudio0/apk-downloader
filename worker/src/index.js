@@ -83,7 +83,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v49/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v491/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -468,10 +468,13 @@ const SEED_PKGS = [
 
 async function ensureSchema(env) {
   if (!env.DB) return;
-  await env.DB.exec(`CREATE TABLE IF NOT EXISTS apps (
-    pkg TEXT PRIMARY KEY, name TEXT, version TEXT, icon TEXT,
-    size INTEGER, type TEXT, updated_at INTEGER
-  )`);
+  if (!ensureSchema._done) {
+    ensureSchema._done = env.DB.batch([
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS apps (pkg TEXT PRIMARY KEY, name TEXT, version TEXT, icon TEXT, size INTEGER, type TEXT, updated_at INTEGER)"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS apps_name_idx ON apps (name)"),
+    ]);
+  }
+  await ensureSchema._done;
 }
 
 /** save/refresh one app row in the catalog */
