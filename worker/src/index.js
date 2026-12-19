@@ -59,6 +59,7 @@ export default {
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
     if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
     if (url.pathname === "/search") return handleSearchPage(url, env, ctx);
+    if (url.pathname === "/") return handleHome(url, env, ctx);
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
     if (url.pathname === "/api/health") {
@@ -79,7 +80,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v47/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v48/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -556,6 +557,47 @@ async function handleAppPage(pkg, env, ctx) {
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
+}
+
+async function handleHome(url, env, ctx) {
+  let rows = [];
+  if (env.DB) {
+    await ensureSchema(env);
+    const r = await env.DB.prepare(
+      "SELECT pkg, name, version, icon, type, size FROM apps ORDER BY updated_at DESC LIMIT 24").all();
+    rows = r.results || [];
+  }
+  const card = (x) => `<a class="store-card" href="/apk/${esc(x.pkg)}">
+    ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
+    <b>${esc(x.name || x.pkg)}</b><small class="meta">${esc(x.pkg)}</small></a>`;
+  const grid = rows.map(card).join("");
+  const html = `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>apkha — Free APK & XAPK Downloads for Android, No VPN Needed</title>
+<meta name="description" content="Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN. Search thousands of apps.">
+<link rel="canonical" href="https://apkha.ir/">
+<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"apkha","url":"https://apkha.ir/","potentialAction":{"@type":"SearchAction","target":"https://apkha.ir/search?q={query}","query-input":"required name=query"}}</script>
+</head><body><main class="container">
+<header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
+  <a href="/" style="font-weight:800;font-size:22px;text-decoration:none;color:inherit">apkha<span style="color:#2563eb">.ir</span></a>
+  <a href="/fa/" class="meta" style="text-decoration:none">فارسی</a>
+</header>
+<section class="hero">
+  <h1>Download Android Apps — <span style="color:#2563eb">No VPN Needed</span></h1>
+  <p class="meta">Search the catalog, or paste a Google Play link on the <a href="/index.html">direct downloader</a>.</p>
+  <form action="/search" style="margin:14px 0">
+    <input name="q" placeholder="Search apps… (e.g. whatsapp)" style="padding:12px;width:62%;border:1px solid var(--border,#ddd);border-radius:12px">
+    <button class="dl-btn" style="padding:12px 18px">Search</button>
+  </form>
+</section>
+<h2>🔥 Trending apps</h2>
+<div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/privacy.html">privacy</a></footer>
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=300" } });
 }
 
 async function handleSearchPage(url, env, ctx) {
