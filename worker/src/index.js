@@ -93,7 +93,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v492/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v493/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -621,10 +621,12 @@ async function handleSearchPage(url, env, ctx) {
   let rows = [];
   if (env.DB && q) {
     await ensureSchema(env);
+    const needle = q.toLowerCase();
     const r = await env.DB.prepare(
       `SELECT pkg, name, version, icon, size, type FROM apps
-       WHERE name LIKE ?1 OR pkg LIKE ?1 ORDER BY updated_at DESC LIMIT 40`
-    ).bind("%" + q + "%").all();
+       WHERE instr(lower(name), ?1) > 0 OR instr(lower(pkg), ?1) > 0
+       ORDER BY updated_at DESC LIMIT 40`
+    ).bind(needle).all();
     rows = r.results || [];
   }
   const items = rows.map(x => `<li style="margin:10px 0">
