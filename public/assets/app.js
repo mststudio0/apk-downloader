@@ -35,7 +35,8 @@
   var input = document.getElementById("pkg");
   var btn = document.getElementById("go");
   var out = document.getElementById("result");
-  document.getElementById("yr").textContent = new Date().getFullYear();
+  var yrEl = document.getElementById("yr");
+  if (yrEl) yrEl.textContent = new Date().getFullYear();
 
   function parsePackage(raw) {
     var s = (raw || "").trim();
