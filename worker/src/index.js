@@ -93,7 +93,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v494/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v495/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -603,17 +603,16 @@ async function handleHome(url, env, ctx) {
 <section class="hero">
   <h1>Download Android Apps — <span style="color:#2563eb">No VPN Needed</span></h1>
   <p class="meta">Paste a Google Play link or package name — the file downloads right here.</p>
-  <form id="dl-form" class="box" autocomplete="off" style="margin:14px 0">
+  <form id="dl-form" class="box" autocomplete="off" style="margin:14px 0;display:flex;flex-direction:column;gap:10px;max-width:560px">
     <input id="pkg" name="pkg" type="text" inputmode="url" placeholder="https://play.google.com/store/apps/details?id=… or com.whatsapp"
-      style="padding:12px;width:62%;border:1px solid var(--border,#ddd);border-radius:12px">
-    <button id="go" class="dl-btn" style="padding:12px 18px">Get Download Link</button>
+      style="padding:12px;width:100%;box-sizing:border-box;border:1px solid var(--border,#ddd);border-radius:12px">
+    <button id="go" class="dl-btn" style="padding:12px 18px;width:100%">Get Download Link</button>
   </form>
   <div id="result" class="result" hidden aria-live="polite"></div>
 </section>
 <h2>🔥 Trending apps</h2>
-<h2>🔥 Trending apps</h2>
 <div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/privacy.html">privacy</a></footer>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
