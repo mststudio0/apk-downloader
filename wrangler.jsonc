@@ -5,5 +5,15 @@
   "assets": {
     "directory": "./public",
     "not_found_handling": "404-page"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "apkha",
+      "database_id": "f87b5897-40fe-4397-ad37-4cfd93170a4d"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 */6 * * *"]
   }
 }
