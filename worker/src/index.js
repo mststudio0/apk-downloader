@@ -52,9 +52,13 @@ const FDFE = "https://android.clients.google.com/fdfe";
 const COOLDOWN_MS = 60 * 60 * 1000;
 
 export default {
+  async scheduled(controller, env, ctx) { await refreshCatalog(env, ctx); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
+    const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
+    if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
+    if (url.pathname === "/search") return handleSearchPage(url, env, ctx);
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
     if (url.pathname === "/api/health") {
@@ -75,7 +79,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v461/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v47/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -132,6 +136,7 @@ async function handleResolve(request, url, env, ctx) {
   const NEUTRAL = { "apkpure-app-api": "direct", "google-play": "direct", "apkcube-fallback": "direct" };
   const pub = { ...result, source: NEUTRAL[result.source] || "direct" };
   const payload = debug ? { ...result, errors } : pub;
+  ctx.waitUntil(rememberApp(env, ctx, result));
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(payload), {
     headers: { "content-type": "application/json", "cache-control": `max-age=${CACHE_TTL}` },
   })));
@@ -214,9 +219,15 @@ async function getPureCached(env, ctx, pkg) {
 /** Same APKPure protocol executed by our Vercel mirror (independent egress IPs). */
 async function pureViaMirror(env, pkg) {
   if (!env.PURE_MIRROR) throw new Error("no mirror configured");
-  const r = await fetch(`${env.PURE_MIRROR.replace(/\/$/, "")}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
+  const base = env.PURE_MIRROR.replace(/\/$/, "");
+  let r = await fetch(`${base}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
     headers: { "accept": "application/json",
-      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" } });
+      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "referer": base + "/" } });
+  if (!r.ok) {
+    r = await fetch(`${base}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
+      headers: { "accept": "application/json", "user-agent": "curl/8.1.0" } });
+  }
   if (!r.ok) throw new Error("mirror HTTP " + r.status);
   const m = await r.json();
   if (!m.ok || !m.downloadUrl) throw new Error("mirror: " + (m.error || "no url"));
@@ -315,7 +326,10 @@ async function handlePureDownload(request, url, env, ctx) {
     // (different egress IPs) — user never notices
     try {
       const m = await pureViaMirror(env, pkg);
-      const mid = await fetch(`${env.PURE_MIRROR.replace(/\/$/, "")}/api/dl?u=${encodeURIComponent(m.downloadUrl)}&p=${encodeURIComponent(m.profile ?? 0)}`, { redirect: "follow" });
+      const midUrl = `${env.PURE_MIRROR.replace(/\/$/, "")}/api/dl?u=${encodeURIComponent(m.downloadUrl)}&p=${encodeURIComponent(m.profile ?? 0)}`;
+      let mid = await fetch(midUrl, { redirect: "follow",
+        headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "referer": env.PURE_MIRROR + "/" } });
+      if (!mid.ok) mid = await fetch(midUrl, { redirect: "follow", headers: { "user-agent": "curl/8.1.0" } });
       if (!mid.ok) throw new Error("HTTP " + mid.status);
       const h = new Headers(mid.headers);
       h.set("content-disposition", `attachment; filename="${pkg}${m.version ? "-" + m.version : ""}${m.type === "xapk" ? ".xapk" : ".apk"}"`);
@@ -434,6 +448,141 @@ async function handlePlayDownload(request, url, env, ctx) {
     h.delete("set-cookie");
     return new Response(upstream.body, { status: 200, headers: h });
   } catch (e) { return json({ ok: false, error: "download failed: " + e.message }, 502); }
+}
+
+/* ==================== catalog (D1) + SSR store pages ==================== */
+
+const SEED_PKGS = [
+  "com.whatsapp", "org.telegram.messenger", "com.instagram.android",
+  "com.facebook.katana", "com.snapchat.android", "com.twitter.android",
+  "com.spotify.music", "com.netflix.mediaclient", "com.google.android.youtube",
+  "com.tencent.mm", "com.discord", "com.zhiliaoapp.musically",
+  "com.ss.android.ugc.trill", "co.ltd.f4r", "com.UCMobile.intl",
+  "com.android.chrome", "com.speedify.speedifyandroid", "org.videolan.vlc",
+  "com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro",
+];
+
+async function ensureSchema(env) {
+  if (!env.DB) return;
+  await env.DB.exec(`CREATE TABLE IF NOT EXISTS apps (
+    pkg TEXT PRIMARY KEY, name TEXT, version TEXT, icon TEXT,
+    size INTEGER, type TEXT, updated_at INTEGER
+  )`);
+}
+
+/** save/refresh one app row in the catalog */
+async function upsertApp(env, info) {
+  if (!env.DB || !info.pkg) return;
+  await env.DB.prepare(
+    `INSERT INTO apps (pkg, name, version, icon, size, type, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+     ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?7`
+  ).bind(info.pkg, info.name || null, info.version || null, info.icon || null,
+         info.size || null, info.type || null, Date.now()).run();
+}
+
+/** cron: keep the catalog fresh, oldest entries first */
+async function refreshCatalog(env, ctx) {
+  await ensureSchema(env);
+  const r = await env.DB.prepare("SELECT pkg FROM apps ORDER BY updated_at ASC LIMIT 40").all();
+  const pkgs = (r.results || []).map(x => x.pkg);
+  for (const p of SEED_PKGS) if (!pkgs.includes(p)) pkgs.push(p);
+  let done = 0;
+  for (const pkg of pkgs.slice(0, 30)) {
+    try {
+      const info = await getPureCached(env, ctx, pkg);
+      await upsertApp(env, { ...info, pkg });
+      done++;
+    } catch {}
+  }
+}
+
+/** hook into resolve: remember every successfully resolved app */
+async function rememberApp(env, ctx, result) {
+  try {
+    if (result.ok && env.DB) {
+      await upsertApp(env, { pkg: result.pkg, name: result.name, version: result.version,
+        icon: result.icon, size: result.size, type: result.type });
+    }
+  } catch {}
+}
+
+function esc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function fmtBytes(n) {
+  if (!n) return "";
+  const u = ["B", "KB", "MB", "GB"]; let i = 0; let x = n;
+  while (x >= 1024 && i < u.length - 1) { x /= 1024; i++; }
+  return x.toFixed(x >= 10 || i === 0 ? 0 : 1) + " " + u[i];
+}
+
+async function handleAppPage(pkg, env, ctx) {
+  if (!env.DB) { // no DB bound yet: resolve live and still show something
+    try {
+      const live = await getPureCached(env, ctx, pkg);
+      var info = { pkg, ...live };
+    } catch { return new Response("Not found", { status: 404 }); }
+  } else {
+    await ensureSchema(env);
+    const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
+    if (!r || !r.name) {
+      try {
+        const live = await getPureCached(env, ctx, pkg);
+        await upsertApp(env, { pkg, ...live });
+        var info = { pkg, ...live };
+      } catch { return new Response("Not found", { status: 404 }); }
+    } else {
+      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type };
+      ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
+    }
+  }
+  const size = fmtBytes(info.size);
+  const type = (info.type || "apk").toUpperCase();
+  const html = `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android | apkha.ir</title>
+<meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed.">
+<link rel="canonical" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${esc(info.name || pkg)}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${esc(info.version || "")}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head><body><main class="container">
+<a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a>
+<div class="app" style="margin-top:16px">
+  ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
+  <div><h1 style="font-size:20px;margin:0">${esc(info.name || pkg)}</h1>
+  <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
+</div>
+<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>
+<p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=600" } });
+}
+
+async function handleSearchPage(url, env, ctx) {
+  const q = (url.searchParams.get("q") || "").trim();
+  let rows = [];
+  if (env.DB && q) {
+    await ensureSchema(env);
+    const r = await env.DB.prepare(
+      `SELECT pkg, name, version, icon, size, type FROM apps
+       WHERE name LIKE ?1 OR pkg LIKE ?1 ORDER BY updated_at DESC LIMIT 40`
+    ).bind("%" + q + "%").all();
+    rows = r.results || [];
+  }
+  const items = rows.map(x => `<li style="margin:10px 0">
+    <a href="/apk/${esc(x.pkg)}" style="display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none">
+      ${x.icon ? `<img src="${esc(x.icon)}" width="44" height="44" referrerpolicy="no-referrer" style="border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:44px;height:44px"></div>'}
+      <span><b>${esc(x.name || x.pkg)}</b><br><small class="meta">${esc(x.pkg)}${x.version ? " · v" + esc(x.version) : ""}</small></span>
+    </a></li>`).join("");
+  const html = `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search "${esc(q)}" — apkha.ir</title><link rel="stylesheet" href="/assets/style.css">
+</head><body><main class="container">
+<form action="/search" style="margin:14px 0"><input name="q" value="${esc(q)}" placeholder="app name or package" style="padding:10px;width:60%;border:1px solid #ddd;border-radius:10px"> <button class="dl-btn" style="padding:10px 16px">Search</button></form>
+<ul style="list-style:none;padding:0">${items || '<p class="meta">No apps in catalog match. Try resolving a Google Play link on the home page — it gets added automatically.</p>'}</ul>
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=120" } });
 }
 
 /* ==================== misc ==================== */
