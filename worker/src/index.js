@@ -59,7 +59,10 @@ export default {
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
     if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
     if (url.pathname === "/search") return handleSearchPage(url, env, ctx);
-    if (url.pathname === "/") return handleHome(url, env, ctx);
+    if (url.pathname === "/") {
+      try { return await handleHome(url, env, ctx); }
+      catch (e) { return new Response("HOME-ERR: " + (e && e.message || e), { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } }); }
+    }
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
     if (url.pathname === "/api/health") {
@@ -80,7 +83,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v48/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v49/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
