@@ -71,6 +71,8 @@ export default {
 
   async route(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/sitemap.xml") return handleSitemap(env);
+    if (url.pathname.startsWith("/fa/apk/")) return handleFaAppPage(decodeURIComponent(url.pathname.slice("/fa/apk/".length)), env, ctx);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
     if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
@@ -127,7 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4992/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4993/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -684,6 +686,81 @@ function fmtBytes(n) {
   return x.toFixed(x >= 10 || i === 0 ? 0 : 1) + " " + u[i];
 }
 
+async function handleFaAppPage(pkg, env, ctx) {
+  if (!env.DB) return new Response("Not found", { status: 404 });
+  await ensureSchema(env);
+  let info = null;
+  const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
+  if (r && r.name) {
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type };
+    ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
+  } else {
+    try {
+      const live = await getPureCached(env, ctx, pkg);
+      await upsertApp(env, { pkg, ...live });
+      info = { pkg, ...live };
+    } catch { return new Response("Not found", { status: 404 }); }
+  }
+  const size = fmtBytes(info.size);
+  const type = (info.type || "apk").toUpperCase();
+  const name = esc(info.name || pkg);
+  const ver = esc(info.version || "");
+  const html = `<!doctype html><html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>دانلود ${name} ${ver} APK برای اندروید | apkha.ir</title>
+<meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir">
+<link rel="canonical" href="https://apkha.ir/fa/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="x-default" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head><body><main class="container" dir="rtl">
+<a href="/fa/" style="text-decoration:none;color:inherit">← APKHA</a>
+<div class="app" style="margin-top:16px">
+  ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
+  <div><h1 style="font-size:20px;margin:0">دانلود ${name} برای اندروید</h1>
+  <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
+</div>
+<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>
+<p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=600" } });
+}
+
+async function handleSitemap(env) {
+  const base = "https://apkha.ir";
+  const statics = [
+    ["/", "1.0", "daily"],
+    ["/fa/", "0.9", "daily"],
+  ];
+  let rows = [];
+  if (env.DB) {
+    try {
+      await ensureSchema(env);
+      const r = await env.DB.prepare("SELECT pkg, updated_at FROM apps ORDER BY updated_at DESC LIMIT 500").all();
+      rows = r.results || [];
+    } catch {}
+  }
+  const url = (loc, changefreq, priority, altFa) => {
+    const alt = altFa ? `<xhtml:link rel="alternate" hreflang="en" href="${base}${loc}"/><xhtml:link rel="alternate" hreflang="fa" href="${base}/fa${loc}"/><xhtml:link rel="alternate" hreflang="x-default" href="${base}${loc}"/>` : "";
+    return `<url><loc>${base}${loc}</loc>${alt}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
+  };
+  const items = statics.map(([l, p, c]) => url(l, c, p, l === "/")).concat(
+    rows.map(row => url("/apk/" + row.pkg, "weekly", "0.8", true))
+  );
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${items.join("\n")}
+</urlset>`;
+  return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8",
+    "cache-control": "public, max-age=3600" } });
+}
+
 async function handleAppPage(pkg, env, ctx) {
   if (!env.DB) { // no DB bound yet: resolve live and still show something
     try {
@@ -711,6 +788,9 @@ async function handleAppPage(pkg, env, ctx) {
 <title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android | apkha.ir</title>
 <meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed.">
 <link rel="canonical" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="x-default" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
