@@ -180,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
     const play = await probePlay(pkg);
     if (play) {
       ctx.waitUntil(enqueueFetch(env, pkg));
-      return json({ ok: false, error: "pending_fetch", play: play,
+      return json({ ok: false, error: "pending_fetch", play: play, errors,
         message: "\u2713 " + play.name + " exists on Google Play. Our fetch engine is retrying it right now \u2014 the download link usually appears within a few hours. Please try again soon." });
     }
     return json({ ok: false, error: "not_found",
