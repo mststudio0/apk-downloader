@@ -127,7 +127,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4990/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4992/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -137,7 +137,9 @@ async function handleResolve(request, url, env, ctx) {
   /* --- 1) APKPure app API: metadata + signed file --- */
   const pureH = await sourceHealth(env, "apkpure");
   try {
-    if (pureH.ok === false && Date.now() < pureH.until) throw new Error("source resting (" + (pureH.error || "") + ")");
+    // soft rest: the resting marker no longer skips the engine —
+    // getPureCached below tries direct (8 attempts) then mirror, so a rest
+    // marker can never turn into a user-visible failure
     const pure = await getPureCached(env, ctx, pkg);
     ctx.waitUntil(markSource(env, ctx, "apkpure", null));
     pure.profile = pure.profile ?? 0;
@@ -275,15 +277,18 @@ async function getPureCached(env, ctx, pkg) {
 async function pureViaMirror(env, pkg) {
   if (!env.PURE_MIRROR) throw new Error("no mirror configured");
   const base = env.PURE_MIRROR.replace(/\/$/, "");
-  let r = await fetch(`${base}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
-    headers: { "accept": "application/json",
-      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      "referer": base + "/" } });
-  if (!r.ok) {
+  let lastStatus = 0;
+  const uas = ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+               "curl/8.1.0",
+               "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"];
+  let r = null;
+  for (const ua of uas) {
     r = await fetch(`${base}/api/pure?pkg=${encodeURIComponent(pkg)}`, {
-      headers: { "accept": "application/json", "user-agent": "curl/8.1.0" } });
+      headers: { "accept": "application/json", "user-agent": ua, "referer": base + "/" } });
+    lastStatus = r.status;
+    if (r.ok) break;
   }
-  if (!r.ok) throw new Error("mirror HTTP " + r.status);
+  if (!r || !r.ok) throw new Error("mirror HTTP " + lastStatus);
   const m = await r.json();
   if (!m.ok || !m.downloadUrl) throw new Error("mirror: " + (m.error || "no url"));
   return m;
