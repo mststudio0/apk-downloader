@@ -711,6 +711,9 @@ async function handleAppPage(pkg, env, ctx) {
 <title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android | apkha.ir</title>
 <meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed.">
 <link rel="canonical" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${esc(info.name || pkg)}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${esc(info.version || "")}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head><body><main class="container">
@@ -745,11 +748,14 @@ async function handleHome(url, env, ctx) {
 <meta name="description" content="Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN. Search thousands of apps.">
 <link rel="canonical" href="https://apkha.ir/">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"apkha","url":"https://apkha.ir/","potentialAction":{"@type":"SearchAction","target":"https://apkha.ir/search?q={query}","query-input":"required name=query"}}</script>
 </head><body><main class="container">
 <header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
-  <a href="/" style="font-weight:800;font-size:22px;text-decoration:none;color:inherit">apkha<span style="color:#2563eb">.ir</span></a>
+  <a href="/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <a href="/fa/" class="meta" style="text-decoration:none">فارسی</a>
 </header>
 <section class="hero">
