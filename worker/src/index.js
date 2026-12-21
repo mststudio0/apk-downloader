@@ -52,7 +52,13 @@ const FDFE = "https://android.clients.google.com/fdfe";
 const COOLDOWN_MS = 60 * 60 * 1000;
 
 export default {
-  async scheduled(controller, env, ctx) { await refreshCatalog(env, ctx); },
+  async scheduled(controller, env, ctx) {
+    // nightly doctor runs every hour (cheap); heavy jobs alternate to stay
+    // under the 50-subrequest limit
+    await nightlyDoctor(env, ctx);
+    if (new Date().getUTCHours() % 2 === 0) await refreshCatalog(env, ctx);
+    else await retryFetchQueue(env, ctx);
+  },
   async fetch(request, env, ctx) {
     try {
       return await this.route(request, env, ctx);
@@ -77,7 +83,14 @@ export default {
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
-      return json({ ok: true, service: "apk-resolver-v4.5", poolSize: getPool(env).length,
+      let log = null;
+    try {
+      if (env.DB) {
+        const lr = await env.DB.prepare("SELECT ts, name, status, detail FROM health_log ORDER BY ts DESC LIMIT 8").all();
+        log = lr.results || [];
+      }
+    } catch {}
+    return json({ ok: true, service: "apk-resolver-v4.5", poolSize: getPool(env).length, lastChecks: log,
         sources: { "apkpure-app-api": { ok: pure.ok, restingUntil: pure.until || null, lastError: pure.error || null } },
         mirror: env.PURE_MIRROR ? "configured" : "not configured", profiles: PURE_PROFILES.length, ts: Date.now() });
     }
@@ -87,13 +100,34 @@ export default {
 
 /* ==================== resolve ==================== */
 
+// ---- Play existence probe (free, no challenge) ----
+async function probePlay(pkg) {
+  try {
+    const r = await fetch("https://play.google.com/store/apps/details?id=" + encodeURIComponent(pkg),
+      { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" } });
+    if (r.status !== 200) return null;
+    const html = await r.text();
+    const title = (html.match(/<title[^>]*>([^<]+?)\s*[-\u2013]\s*Apps on Google Play<\/title>/) || [])[1] || null;
+    const icon = (html.match(/<meta property="og:image" content="([^"]+)"/) || [])[1] || null;
+    if (!title) return null;
+    return { name: title, icon: icon };
+  } catch (e) { return null; }
+}
+
+async function enqueueFetch(env, pkg) {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO fetch_queue (pkg, tries, last_try) VALUES (?1, 0, ?2) ON CONFLICT(pkg) DO NOTHING"
+    ).bind(pkg, Date.now()).run();
+  } catch (e) { /* non-fatal */ }
+}
 async function handleResolve(request, url, env, ctx) {
   const debug = url.searchParams.get("debug") === "1";
   const pkg = (url.searchParams.get("pkg") || "").trim();
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v495/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4990/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -142,6 +176,13 @@ async function handleResolve(request, url, env, ctx) {
   /* --- 4) nothing found anywhere: tell the user, never bounce to a
          third-party site (no free ad views for anyone) --- */
   if (!result.ok) {
+    // Play-coverage layer: does the app even exist on Google Play?
+    const play = await probePlay(pkg);
+    if (play) {
+      ctx.waitUntil(enqueueFetch(env, pkg));
+      return json({ ok: false, error: "pending_fetch", play: play,
+        message: "\u2713 " + play.name + " exists on Google Play. Our fetch engine is retrying it right now \u2014 the download link usually appears within a few hours. Please try again soon." });
+    }
     return json({ ok: false, error: "not_found",
       message: "No APK found for this package name in any source. Check the spelling (e.g. com.whatsapp)." });
   }
@@ -318,6 +359,29 @@ function toLatin1(buf) {
 }
 
 /** Stream the real file through our domain. */
+// ---- Vercel-bandwidth fuse (monthly counter in D1) ----
+function mirrorMonthKey() { const d = new Date(); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0"); }
+
+async function mirrorFuseBlown(env, budget) {
+  if (!env.DB) return false;
+  try {
+    await env.DB.batch([
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS usage_counters (k TEXT PRIMARY KEY, n INTEGER DEFAULT 0)"),
+    ]);
+    const r = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1")
+      .bind("mirror_dl_" + mirrorMonthKey()).all();
+    return (r.results?.[0]?.n || 0) >= budget;
+  } catch { return false; }
+}
+
+async function mirrorFuseTick(env) {
+  if (!env.DB) return;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO usage_counters (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1"
+    ).bind("mirror_dl_" + mirrorMonthKey()).run();
+  } catch {}
+}
 async function handlePureDownload(request, url, env, ctx) {
   const pkg = (url.searchParams.get("p") || "").trim();
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "bad package" }, 400);
@@ -338,8 +402,15 @@ async function handlePureDownload(request, url, env, ctx) {
   } catch (e) {
     // silent retry: stream the SAME file through the Vercel mirror
     // (different egress IPs) — user never notices
+    // Vercel free tier = 100 GB/month of transfer; streamed files eat it fast.
+    // Fuse: at most MIRROR_DL_BUDGET mirror-file streams per calendar month.
+    const budget = Number(env.MIRROR_DL_BUDGET || 500);
+    if (await mirrorFuseBlown(env, budget)) {
+      return json({ ok: false, error: "download temporarily unavailable (mirror budget). Try again later — direct path usually recovers." }, 503);
+    }
     try {
       const m = await pureViaMirror(env, pkg);
+      ctx.waitUntil(mirrorFuseTick(env));
       const midUrl = `${env.PURE_MIRROR.replace(/\/$/, "")}/api/dl?u=${encodeURIComponent(m.downloadUrl)}&p=${encodeURIComponent(m.profile ?? 0)}`;
       let mid = await fetch(midUrl, { redirect: "follow",
         headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "referer": env.PURE_MIRROR + "/" } });
@@ -482,6 +553,7 @@ async function ensureSchema(env) {
     ensureSchema._done = env.DB.batch([
       env.DB.prepare("CREATE TABLE IF NOT EXISTS apps (pkg TEXT PRIMARY KEY, name TEXT, version TEXT, icon TEXT, size INTEGER, type TEXT, updated_at INTEGER)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS apps_name_idx ON apps (name)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS fetch_queue (pkg TEXT PRIMARY KEY, tries INTEGER DEFAULT 0, last_try INTEGER)"),
     ]);
   }
   await ensureSchema._done;
@@ -505,13 +577,88 @@ async function refreshCatalog(env, ctx) {
   const pkgs = (r.results || []).map(x => x.pkg);
   for (const p of SEED_PKGS) if (!pkgs.includes(p)) pkgs.push(p);
   let done = 0;
-  for (const pkg of pkgs.slice(0, 30)) {
+  for (const pkg of pkgs.slice(0, 10)) {
     try {
       const info = await getPureCached(env, ctx, pkg);
       await upsertApp(env, { ...info, pkg });
       done++;
     } catch {}
   }
+}
+
+/** hourly self-test with auto-repair: probe every component, log failures,
+    and take corrective action (rest broken source, verify DB schema) */
+async function nightlyDoctor(env, ctx) {
+  const checks = [];
+  // 1) D1 alive?
+  try {
+    await env.DB.prepare("SELECT 1 AS ok").first();
+    checks.push(["d1", "ok", ""]);
+  } catch (e) { checks.push(["d1", "fail", String(e.message || e).slice(0, 120)]); }
+  // 2) schema complete? (self-repair if missing)
+  try { await ensureSchema(env); checks.push(["schema", "ok", ""]); }
+  catch (e) { checks.push(["schema", "fail", String(e.message || e).slice(0, 120)]); }
+  const heavyHour = new Date().getUTCHours() % 2 === 0; // heavy probes share the even hour with catalog refresh (cached ⇒ cheap)
+  // 3) apkpure reference resolve (even hours only — keeps odd-hour worst case ≈ 38 subrequests)
+  if (heavyHour) try {
+    await getPureCached(env, ctx, "com.whatsapp");
+    checks.push(["apkpure", "ok", ""]);
+  } catch (e) {
+    checks.push(["apkpure", "fail", String(e.message || e).slice(0, 120)]);
+    // auto-repair: rest the source so user traffic switches to mirror
+    ctx.waitUntil(markSource(env, ctx, "apkpure", e));
+  }
+  // 4) Vercel mirror alive? (even hours only)
+  if (heavyHour) try {
+    const r = await fetch(env.PURE_MIRROR + "/api/pure?pkg=com.whatsapp", {
+      headers: { "user-agent": "curl/8.1.0" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    checks.push(["mirror", "ok", ""]);
+  } catch (e) {
+    checks.push(["mirror", "fail", String(e.message || e).slice(0, 120)]);
+    // auto-repair: negative-cache the mirror for 15 min to skip dead calls
+    const c = cache_();
+    await c.put(new Request("https://cache.local/mirror-down"),
+      new Response(String(Date.now() + 15 * 60 * 1000), { headers: { "cache-control": "max-age=900" } }));
+  }
+  // 5) log (keep last 48 entries)
+  try {
+    if (env.DB) {
+      await env.DB.batch([
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS health_log (ts INTEGER, name TEXT, status TEXT, detail TEXT)"),
+      ]);
+      const now = Date.now();
+      const stmts = checks.map(([n, s, d]) =>
+        env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, ?2, ?3, ?4)")
+          .bind(now, n, s, d));
+      stmts.push(env.DB.prepare(
+        "DELETE FROM health_log WHERE ts NOT IN (SELECT ts FROM health_log ORDER BY ts DESC LIMIT 48)"));
+      await env.DB.batch(stmts);
+    }
+  } catch {}
+}
+
+/** hourly: give queued "pending fetch" packages another shot */
+async function retryFetchQueue(env, ctx) {
+  if (!env.DB) return;
+  try {
+    const r = await env.DB.prepare("SELECT pkg, tries FROM fetch_queue ORDER BY last_try ASC LIMIT 3").all();
+    for (const row of r.results || []) {
+      try {
+        const info = await getPureCached(env, ctx, row.pkg);
+        await upsertApp(env, { ...info, pkg: row.pkg });
+        await env.DB.prepare("DELETE FROM fetch_queue WHERE pkg = ?1").bind(row.pkg).run();
+      } catch {
+        const tries = (row.tries || 0) + 1;
+        if (tries > 168) { // a week of hourly retries, then give up
+          await env.DB.prepare("DELETE FROM fetch_queue WHERE pkg = ?1").bind(row.pkg).run();
+        } else {
+          await env.DB.prepare("UPDATE fetch_queue SET tries = ?1, last_try = ?2 WHERE pkg = ?3")
+            .bind(tries, Date.now(), row.pkg).run();
+        }
+      }
+    }
+  } catch {}
 }
 
 /** hook into resolve: remember every successfully resolved app */
