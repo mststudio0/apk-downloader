@@ -1,11 +1,12 @@
 {
-  "name": "YOURDOMAIN APK Downloader",
-  "short_name": "YOURDOMAIN",
+  "name": "APKHA — APK Downloader",
+  "short_name": "APKHA",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0b1220",
   "theme_color": "#0f172a",
   "icons": [
-    { "src": "/assets/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "/assets/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/assets/logo.svg", "sizes": "any", "type": "image/svg+xml" }
   ]
 }
