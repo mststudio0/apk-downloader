@@ -129,7 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4997/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4998/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -710,6 +710,12 @@ async function handleFaAppPage(pkg, env, ctx) {
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>دانلود ${name} ${ver} APK برای اندروید | apkha.ir</title>
 <meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="APKHA">
+<meta property="og:title" content="دانلود ${name} ${ver} برای اندروید — apkha.ir">
+<meta property="og:description" content="دانلود مستقیم ${name} بدون فیلترشکن از apkha.ir">
+<meta property="og:image" content="${esc(info.icon || "https://apkha.ir/assets/og.png")}">
+<meta name="twitter:card" content="summary">
 <link rel="canonical" href="https://apkha.ir/fa/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
@@ -791,6 +797,12 @@ async function handleAppPage(pkg, env, ctx) {
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android | apkha.ir</title>
 <meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="APKHA">
+<meta property="og:title" content="Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} — apkha.ir">
+<meta property="og:description" content="Direct download of ${esc(info.name || pkg)} ${esc(info.version || "")} (${type}${size ? ", " + esc(size) : ""}) — free, no VPN.">
+<meta property="og:image" content="${esc(info.icon || "https://apkha.ir/assets/og.png")}">
+<meta name="twitter:card" content="summary">
 <link rel="canonical" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
@@ -831,6 +843,12 @@ async function handleHome(url, env, ctx) {
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>apkha — Free APK & XAPK Downloads for Android, No VPN Needed</title>
 <meta name="description" content="Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN. Search thousands of apps.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="APKHA">
+<meta property="og:title" content="APKHA — Free APK Downloads, No VPN Needed">
+<meta property="og:description" content="Direct APK & XAPK downloads from apkha.ir — fast, free, no VPN.">
+<meta property="og:image" content="https://apkha.ir/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://apkha.ir/">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
