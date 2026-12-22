@@ -38,6 +38,10 @@
   var yrEl = document.getElementById("yr");
   if (yrEl) yrEl.textContent = new Date().getFullYear();
 
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(function(){});
+  }
+
   function parsePackage(raw) {
     var s = (raw || "").trim();
     var m = s.match(/[?&]id=([A-Za-z0-9._]+)/i);
