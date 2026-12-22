@@ -129,7 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4995/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4996/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -739,6 +739,7 @@ async function handleSitemap(env) {
     ["/", "1.0", "daily"],
     ["/fa/", "0.9", "daily"],
     ["/faq.html", "0.6", "monthly"],
+    ["/faq-en.html", "0.6", "monthly"],
   ];
   let rows = [];
   if (env.DB) {
@@ -752,7 +753,7 @@ async function handleSitemap(env) {
     const alt = altFa ? `<xhtml:link rel="alternate" hreflang="en" href="${base}${loc}"/><xhtml:link rel="alternate" hreflang="fa" href="${base}/fa${loc}"/><xhtml:link rel="alternate" hreflang="x-default" href="${base}${loc}"/>` : "";
     return `<url><loc>${base}${loc}</loc>${alt}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
   };
-  const items = statics.map(([l, p, c]) => url(l, c, p, l === "/")).concat(
+  const items = statics.map(([l, p, c]) => url(l, c, p, l === "/" || l === "/fa/")).concat(
     rows.map(row => url("/apk/" + row.pkg, "weekly", "0.8", true))
   );
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
