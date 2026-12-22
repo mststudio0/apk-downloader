@@ -57,7 +57,7 @@ export default {
     // under the 50-subrequest limit
     await nightlyDoctor(env, ctx);
     if (new Date().getUTCHours() % 2 === 0) await refreshCatalog(env, ctx);
-    else await retryFetchQueue(env, ctx);
+    else { await retryFetchQueue(env, ctx); await backfillCategories(env, ctx); }
   },
   async fetch(request, env, ctx) {
     try {
@@ -72,6 +72,8 @@ export default {
   async route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/sitemap.xml") return handleSitemap(env);
+    if (url.pathname === "/apps") return handleCategories(env, ctx);
+    if (url.pathname.startsWith("/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/apps/".length)), env, ctx);
     if (url.pathname.startsWith("/fa/apk/")) return handleFaAppPage(decodeURIComponent(url.pathname.slice("/fa/apk/".length)), env, ctx);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
@@ -111,8 +113,9 @@ async function probePlay(pkg) {
     const html = await r.text();
     const title = (html.match(/<title[^>]*>([^<]+?)\s*[-\u2013]\s*Apps on Google Play<\/title>/) || [])[1] || null;
     const icon = (html.match(/<meta property="og:image" content="([^"]+)"/) || [])[1] || null;
+    const cat = (html.match(/"applicationCategory\\?":\\?"([A-Z_]+)\\?"/) || html.match(/"applicationCategory":"([A-Z_]+)"/) || [])[1] || null;
     if (!title) return null;
-    return { name: title, icon: icon };
+    return { name: title, icon: icon, cat: cat };
   } catch (e) { return null; }
 }
 
@@ -129,7 +132,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4999/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v49999/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -183,6 +186,9 @@ async function handleResolve(request, url, env, ctx) {
     // Play-coverage layer: does the app even exist on Google Play?
     const play = await probePlay(pkg);
     if (play) {
+      ctx.waitUntil((async () => {
+        try { await upsertApp(env, { pkg, name: play.name, icon: play.icon, cat: play.cat }); } catch {}
+      })());
       ctx.waitUntil(enqueueFetch(env, pkg));
       return json({ ok: false, error: "pending_fetch", play: play, errors,
         message: "\u2713 " + play.name + " exists on Google Play. Our fetch engine is retrying it right now \u2014 the download link usually appears within a few hours. Please try again soon." });
@@ -564,17 +570,21 @@ async function ensureSchema(env) {
     ]);
   }
   await ensureSchema._done;
+  if (!ensureSchema._cat) {
+    ensureSchema._cat = env.DB.prepare("ALTER TABLE apps ADD COLUMN cat TEXT").run().catch(() => {});
+  }
+  await ensureSchema._cat;
 }
 
 /** save/refresh one app row in the catalog */
 async function upsertApp(env, info) {
   if (!env.DB || !info.pkg) return;
   await env.DB.prepare(
-    `INSERT INTO apps (pkg, name, version, icon, size, type, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-     ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?7`
+    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?8`
   ).bind(info.pkg, info.name || null, info.version || null, info.icon || null,
-         info.size || null, info.type || null, Date.now()).run();
+         info.size || null, info.type || null, info.cat || null, Date.now()).run();
 }
 
 /** cron: keep the catalog fresh, oldest entries first */
@@ -591,6 +601,22 @@ async function refreshCatalog(env, ctx) {
       done++;
     } catch {}
   }
+}
+
+/** cron: fill missing categories from Google Play (free, 3 per odd hour) */
+async function backfillCategories(env, ctx) {
+  if (!env.DB) return;
+  try {
+    const r = await env.DB.prepare("SELECT pkg FROM apps WHERE cat IS NULL ORDER BY updated_at DESC LIMIT 3").all();
+    for (const row of r.results || []) {
+      try {
+        const play = await probePlay(row.pkg);
+        if (play && play.cat) {
+          await env.DB.prepare("UPDATE apps SET cat = ?1 WHERE pkg = ?2").bind(play.cat, row.pkg).run();
+        }
+      } catch {}
+    }
+  } catch {}
 }
 
 /** hourly self-test with auto-repair: probe every component, log failures,
@@ -739,6 +765,67 @@ async function handleFaAppPage(pkg, env, ctx) {
     "cache-control": "public, max-age=600" } });
 }
 
+const CAT_LABELS = { GAME: "Games", SOCIAL: "Social", COMMUNICATION: "Communication", FINANCE: "Finance", TOOLS: "Tools", VIDEO_PLAYERS: "Video Players", MUSIC_AND_AUDIO: "Music & Audio", PHOTOGRAPHY: "Photography", SHOPPING: "Shopping", EDUCATION: "Education", PRODUCTIVITY: "Productivity", LIFESTYLE: "Lifestyle", HEALTH_AND_FITNESS: "Health & Fitness", NEWS_AND_MAGAZINES: "News", ENTERTAINMENT: "Entertainment", TRAVEL_AND_LOCAL: "Travel", MAPS_AND_NAVIGATION: "Maps", FOOD_AND_DRINK: "Food", BUSINESS: "Business", DATING: "Dating", SPORTS: "Sports", WEATHER: "Weather", PERSONALIZATION: "Personalization", HOUSE_AND_HOME: "Home", LIBRARIES_AND_DEMO: "Libraries", AUTO_AND_VEHICLES: "Auto", BEAUTY: "Beauty", BOOKS_AND_REFERENCE: "Books", EVENTS: "Events", FAMILY: "Family", ART_AND_DESIGN: "Art & Design", ANDROID_WEAR: "Wear", MEDICAL: "Medical", PARENTING: "Parenting" };
+
+function catTitle(cat) { return CAT_LABELS[cat] || cat.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase()); }
+
+async function handleCategories(env, ctx) {
+  let cats = [];
+  if (env.DB) {
+    try {
+      await ensureSchema(env);
+      const r = await env.DB.prepare("SELECT cat, COUNT(*) AS n FROM apps WHERE cat IS NOT NULL GROUP BY cat ORDER BY n DESC").all();
+      cats = r.results || [];
+    } catch {}
+  }
+  const items = cats.map(c => `<a class="card" href="/apps/${esc(c.cat)}" style="display:block;padding:14px 16px;margin:8px 0">
+    <b>${esc(catTitle(c.cat))}</b> <span class="meta">· ${c.n} apps</span></a>`).join("") || '<p class="meta">Categories are being built — come back soon.</p>';
+  const html = `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App Categories — APKHA | Free Android APK Downloads</title>
+<meta name="description" content="Browse APKHA apps by category: games, social, communication, finance, tools and more — direct downloads, no VPN.">
+<link rel="canonical" href="https://apkha.ir/apps">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/assets/style.css">
+</head><body><main class="container">
+<a href="/" style="text-decoration:none;color:inherit">← APKHA</a>
+<h1>Browse by Category</h1>
+${items}
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+
+async function handleCategory(cat, env, ctx) {
+  if (!env.DB) return new Response("Not found", { status: 404 });
+  await ensureSchema(env);
+  const r = await env.DB.prepare("SELECT pkg, name, version, icon, size, type FROM apps WHERE cat = ?1 ORDER BY updated_at DESC LIMIT 60").bind(cat).all();
+  const rows = r.results || [];
+  if (!rows.length) return new Response("Not found", { status: 404 });
+  const title = catTitle(cat);
+  const cards = rows.map(a => `<a class="card" href="/apk/${esc(a.pkg)}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin:8px 0">
+    ${a.icon ? `<img src="${esc(a.icon)}" alt="${esc(a.name || a.pkg)}" referrerpolicy="no-referrer" style="width:48px;height:48px;border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:48px;height:48px"></div>'}
+    <div><b>${esc(a.name || a.pkg)}</b><div class="meta">${esc(a.pkg)}${a.version ? " · v" + esc(a.version) : ""}</div></div></a>`).join("");
+  const html = `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Best ${esc(title)} Apps for Android — Free APK Downloads | apkha.ir</title>
+<meta name="description" content="Download the best ${esc(title.toLowerCase())} APKs for Android — free, direct downloads from apkha.ir, no VPN needed.">
+<link rel="canonical" href="https://apkha.ir/apps/${esc(cat)}">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"Best ${esc(title)} Apps","itemListElement":[${rows.map((a, i) => `{"@type":"ListItem","position":${i + 1},"name":"${esc(a.name || a.pkg)}","url":"https://apkha.ir/apk/${esc(a.pkg)}"}`).join(",")}]}</script>
+</head><body><main class="container">
+<a href="/apps" style="text-decoration:none;color:inherit">← Categories</a>
+<h1>Best ${esc(title)} Apps</h1>
+<p class="meta">Free · Direct downloads · No VPN needed</p>
+${cards}
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+
 async function handleSitemap(env) {
   const base = "https://apkha.ir";
   const statics = [
@@ -759,7 +846,15 @@ async function handleSitemap(env) {
     const alt = altFa ? `<xhtml:link rel="alternate" hreflang="en" href="${base}${loc}"/><xhtml:link rel="alternate" hreflang="fa" href="${base}/fa${loc}"/><xhtml:link rel="alternate" hreflang="x-default" href="${base}${loc}"/>` : "";
     return `<url><loc>${base}${loc}</loc>${alt}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
   };
+  let catRows = [];
+  if (env.DB) {
+    try {
+      const cr = await env.DB.prepare("SELECT DISTINCT cat FROM apps WHERE cat IS NOT NULL").all();
+      catRows = (cr.results || []).map(x => "/apps/" + x.cat);
+    } catch {}
+  }
   const items = statics.map(([l, p, c]) => url(l, c, p, l === "/" || l === "/fa/")).concat(
+    catRows.map(l => url(l, "weekly", "0.7", false))).concat(
     rows.map(row => url("/apk/" + row.pkg, "weekly", "0.8", true))
   );
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
