@@ -129,7 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4994/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4995/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -738,6 +738,7 @@ async function handleSitemap(env) {
   const statics = [
     ["/", "1.0", "daily"],
     ["/fa/", "0.9", "daily"],
+    ["/faq.html", "0.6", "monthly"],
   ];
   let rows = [];
   if (env.DB) {
@@ -853,7 +854,7 @@ async function handleHome(url, env, ctx) {
 </section>
 <h2>🔥 Trending apps</h2>
 <div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq.html">FAQ / سوالات</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
