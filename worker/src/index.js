@@ -129,7 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4998/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4999/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -812,7 +812,7 @@ async function handleAppPage(pkg, env, ctx) {
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${esc(info.name || pkg)}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${esc(info.version || "")}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-</head><body><main class="container">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
@@ -856,7 +856,7 @@ async function handleHome(url, env, ctx) {
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"apkha","url":"https://apkha.ir/","potentialAction":{"@type":"SearchAction","target":"https://apkha.ir/search?q={query}","query-input":"required name=query"}}</script>
-</head><body><main class="container">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
   <a href="/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <a href="/fa/" class="meta" style="text-decoration:none">فارسی</a>
@@ -902,7 +902,7 @@ async function handleSearchPage(url, env, ctx) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>Search "${esc(q)}" — apkha.ir</title><link rel="stylesheet" href="/assets/style.css">
-</head><body><main class="container">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <form action="/search" style="margin:14px 0"><input name="q" value="${esc(q)}" placeholder="app name or package" style="padding:10px;width:60%;border:1px solid #ddd;border-radius:10px"> <button class="dl-btn" style="padding:10px 16px">Search</button></form>
 <ul style="list-style:none;padding:0">${items || '<p class="meta">No apps in catalog match. Try resolving a Google Play link on the home page — it gets added automatically.</p>'}</ul>
 </main></body></html>`;
