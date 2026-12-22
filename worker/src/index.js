@@ -129,7 +129,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4993/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4994/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -707,6 +707,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="fa" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>دانلود ${name} ${ver} APK برای اندروید | apkha.ir</title>
 <meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir">
 <link rel="canonical" href="https://apkha.ir/fa/apk/${esc(pkg)}">
@@ -785,6 +786,7 @@ async function handleAppPage(pkg, env, ctx) {
   const type = (info.type || "apk").toUpperCase();
   const html = `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android | apkha.ir</title>
 <meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed.">
 <link rel="canonical" href="https://apkha.ir/apk/${esc(pkg)}">
@@ -824,6 +826,7 @@ async function handleHome(url, env, ctx) {
   const grid = rows.map(card).join("");
   const html = `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>apkha — Free APK & XAPK Downloads for Android, No VPN Needed</title>
 <meta name="description" content="Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN. Search thousands of apps.">
 <link rel="canonical" href="https://apkha.ir/">
@@ -877,6 +880,7 @@ async function handleSearchPage(url, env, ctx) {
     </a></li>`).join("");
   const html = `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>Search "${esc(q)}" — apkha.ir</title><link rel="stylesheet" href="/assets/style.css">
 </head><body><main class="container">
 <form action="/search" style="margin:14px 0"><input name="q" value="${esc(q)}" placeholder="app name or package" style="padding:10px;width:60%;border:1px solid #ddd;border-radius:10px"> <button class="dl-btn" style="padding:10px 16px">Search</button></form>
