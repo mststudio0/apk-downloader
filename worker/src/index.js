@@ -56,8 +56,14 @@ export default {
     // nightly doctor runs every hour (cheap); heavy jobs alternate to stay
     // under the 50-subrequest limit
     await nightlyDoctor(env, ctx);
-    if (new Date().getUTCHours() % 2 === 0) await refreshCatalog(env, ctx);
-    else { await retryFetchQueue(env, ctx); await backfillCategories(env, ctx); }
+    const even = new Date().getUTCHours() % 2 === 0;
+    if (even) {
+      await refreshCatalog(env, ctx);
+      await backfillCategories(env, ctx, 2); // light batch on even hours too
+    } else {
+      await retryFetchQueue(env, ctx);
+      await backfillCategories(env, ctx, 3);
+    }
   },
   async fetch(request, env, ctx) {
     try {
@@ -135,7 +141,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v499990/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4999900/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -607,10 +613,10 @@ async function refreshCatalog(env, ctx) {
 }
 
 /** cron: fill missing categories from Google Play (free, 3 per odd hour) */
-async function backfillCategories(env, ctx) {
+async function backfillCategories(env, ctx, limit) {
   if (!env.DB) return;
   try {
-    const r = await env.DB.prepare("SELECT pkg FROM apps WHERE cat IS NULL ORDER BY updated_at DESC LIMIT 3").all();
+    const r = await env.DB.prepare("SELECT pkg FROM apps WHERE cat IS NULL ORDER BY updated_at DESC LIMIT " + Number(limit || 3)).all();
     for (const row of r.results || []) {
       try {
         const play = await probePlay(row.pkg);
