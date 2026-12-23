@@ -58,11 +58,11 @@ export default {
     await nightlyDoctor(env, ctx);
     const even = new Date().getUTCHours() % 2 === 0;
     if (even) {
+      await backfillCategories(env, ctx, 2); // categories first — never starve behind the fetch queue
       await refreshCatalog(env, ctx);
-      await backfillCategories(env, ctx, 2); // light batch on even hours too
     } else {
-      await retryFetchQueue(env, ctx);
       await backfillCategories(env, ctx, 3);
+      await retryFetchQueue(env, ctx);
     }
   },
   async fetch(request, env, ctx) {
@@ -141,7 +141,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4999900/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v49999000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -622,10 +622,20 @@ async function backfillCategories(env, ctx, limit) {
         const play = await probePlay(row.pkg);
         if (play && play.cat) {
           await env.DB.prepare("UPDATE apps SET cat = ?1 WHERE pkg = ?2").bind(play.cat, row.pkg).run();
+          done++;
         }
       } catch {}
     }
-  } catch {}
+    try {
+      await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'backfill', ?2, ?3)")
+        .bind(Date.now(), done > 0 ? "ok" : "empty", done + "/" + (r.results || []).length).run();
+    } catch {}
+  } catch (e) {
+    try {
+      await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'backfill', 'fail', ?2)")
+        .bind(Date.now(), String((e && e.message) || e).slice(0, 120)).run();
+    } catch {}
+  }
 }
 
 /** hourly self-test with auto-repair: probe every component, log failures,
