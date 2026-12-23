@@ -81,6 +81,7 @@ export default {
     if (url.pathname === "/apps") return handleCategories(env, ctx);
     if (url.pathname.startsWith("/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/apps/".length)), env, ctx);
     if (url.pathname.startsWith("/fa/apk/")) return handleFaAppPage(decodeURIComponent(url.pathname.slice("/fa/apk/".length)), env, ctx);
+    if (url.pathname.startsWith("/ar/apk/")) return handleArAppPage(decodeURIComponent(url.pathname.slice("/ar/apk/".length)), env, ctx);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
     if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
@@ -764,6 +765,7 @@ async function handleFaAppPage(pkg, env, ctx) {
 <link rel="canonical" href="https://apkha.ir/fa/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="x-default" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -845,6 +847,53 @@ ${cards}
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
+async function handleArAppPage(pkg, env, ctx) {
+  if (!env.DB) return new Response("Not found", { status: 404 });
+  await ensureSchema(env);
+  let info = null;
+  const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
+  if (r && r.name) {
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type };
+    ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
+  } else {
+    try {
+      const live = await getPureCached(env, ctx, pkg);
+      await upsertApp(env, { pkg, ...live });
+      info = { pkg, ...live };
+    } catch { return new Response("Not found", { status: 404 }); }
+  }
+  const size = fmtBytes(info.size);
+  const type = (info.type || "apk").toUpperCase();
+  const name = esc(info.name || pkg);
+  const ver = esc(info.version || "");
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تحميل ${name} ${ver} APK للأندرويد | apkha.ir</title>
+<meta name="description" content="تحميل مباشر ${name} ${ver} APK (${type}${size ? " — " + esc(size) : ""}) للأندرويد من apkha.ir بدون VPN">
+<link rel="canonical" href="https://apkha.ir/ar/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="x-default" href="https://apkha.ir/apk/${esc(pkg)}">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</head><body><main class="container" dir="rtl">
+<a href="/" style="text-decoration:none;color:inherit">← APKHA</a>
+<div class="app" style="margin-top:16px">
+  ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
+  <div><h1 style="font-size:20px;margin:0">تحميل ${name} للأندرويد</h1>
+  <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
+</div>
+<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>
+<p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=600" } });
+}
+
 async function handleSitemap(env) {
   const base = "https://apkha.ir";
   const statics = [
@@ -862,7 +911,7 @@ async function handleSitemap(env) {
     } catch {}
   }
   const url = (loc, changefreq, priority, altFa) => {
-    const alt = altFa ? `<xhtml:link rel="alternate" hreflang="en" href="${base}${loc}"/><xhtml:link rel="alternate" hreflang="fa" href="${base}/fa${loc}"/><xhtml:link rel="alternate" hreflang="x-default" href="${base}${loc}"/>` : "";
+    const alt = altFa ? `<xhtml:link rel="alternate" hreflang="en" href="${base}${loc}"/><xhtml:link rel="alternate" hreflang="fa" href="${base}/fa${loc}"/><xhtml:link rel="alternate" hreflang="ar" href="${base}/ar${loc}"/><xhtml:link rel="alternate" hreflang="x-default" href="${base}${loc}"/>` : "";
     return `<url><loc>${base}${loc}</loc>${alt}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
   };
   let catRows = [];
@@ -920,6 +969,7 @@ async function handleAppPage(pkg, env, ctx) {
 <link rel="canonical" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
+<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="x-default" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
