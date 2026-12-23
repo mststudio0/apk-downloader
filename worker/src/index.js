@@ -82,6 +82,7 @@ export default {
     if (url.pathname.startsWith("/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/apps/".length)), env, ctx);
     if (url.pathname.startsWith("/fa/apk/")) return handleFaAppPage(decodeURIComponent(url.pathname.slice("/fa/apk/".length)), env, ctx);
     if (url.pathname.startsWith("/ar/apk/")) return handleArAppPage(decodeURIComponent(url.pathname.slice("/ar/apk/".length)), env, ctx);
+    if (url.pathname === "/ar/" || url.pathname === "/ar") return handleArHome(url, env, ctx);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
     if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
@@ -142,7 +143,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v499990000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4999900000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -894,11 +895,69 @@ async function handleArAppPage(pkg, env, ctx) {
     "cache-control": "public, max-age=600" } });
 }
 
+async function handleArHome(url, env, ctx) {
+  let rows = [];
+  if (env.DB) {
+    await ensureSchema(env);
+    const r = await env.DB.prepare(
+      "SELECT pkg, name, version, icon, type, size FROM apps ORDER BY updated_at DESC LIMIT 24").all();
+    rows = r.results || [];
+  }
+  const card = (x) => `<a class="store-card" href="/ar/apk/${esc(x.pkg)}" dir="rtl">
+    ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
+    <b>${esc(x.name || x.pkg)}</b><small class="meta">${esc(x.pkg)}</small></a>`;
+  const grid = rows.map(card).join("");
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
+<title>apkha — \u062a\u062d\u0645\u064a\u0644 \u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f APK \u0645\u062c\u0627\u0646\u0627\u064b \u0628\u062f\u0648\u0646 VPN</title>
+<meta name="description" content="\u062a\u062d\u0645\u064a\u0644 \u0645\u0644\u0641\u0627\u062a APK \u0648 XAPK \u0644\u0644\u0623\u0646\u062f\u0631\u0648\u064a\u062f \u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0645\u062c\u0627\u0646\u0627\u064b \u0645\u0646 apkha.ir — \u062f\u0648\u0646 VPN \u0648\u062f\u0648\u0646 \u062d\u0633\u0627\u0628 \u062c\u0648\u062c\u0644.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="APKHA">
+<meta property="og:title" content="APKHA — \u062a\u062d\u0645\u064a\u0644 APK \u0628\u062f\u0648\u0646 VPN">
+<meta property="og:description" content="\u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f \u0645\u0646 apkha.ir — \u0633\u0631\u064a\u0639 \u0648\u0645\u062c\u0627\u0646\u064a.">
+<meta property="og:image" content="https://apkha.ir/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://apkha.ir/ar/">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/">
+<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
+<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
+<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
+<link rel="alternate" hreflang="x-default" href="https://apkha.ir/">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<link rel="stylesheet" href="/assets/style.css">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
+<header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
+  <a href="/ar/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
+  <a href="/" class="meta" style="text-decoration:none">English</a>
+</header>
+<section class="hero">
+  <h1>\u062a\u062d\u0645\u064a\u0644 \u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f — <span style="color:#2563eb">\u062f\u0648\u0646 VPN</span></h1>
+  <p class="meta">\u0636\u0639 \u0631\u0627\u0628\u0637 \u062a\u0637\u0628\u064a\u0642 \u0645\u0646 \u062c\u0648\u062c\u0644 \u0628\u0644\u0627\u064a \u0623\u0648 \u0627\u0633\u0645 \u0627\u0644\u062d\u0632\u0645\u0629 — \u0648\u0627\u0644\u0645\u0644\u0641 \u064a\u062a\u062d\u0645\u0644 \u0647\u0646\u0627 \u0645\u0628\u0627\u0634\u0631\u0629.</p>
+  <form id="dl-form" class="box" autocomplete="off" style="margin:14px 0;display:flex;flex-direction:column;gap:10px;max-width:560px">
+    <input id="pkg" name="pkg" type="text" inputmode="url" placeholder="https://play.google.com/store/apps/details?id=… or com.whatsapp"
+      style="padding:12px;width:100%;box-sizing:border-box;border:1px solid var(--border,#ddd);border-radius:12px">
+    <button id="go" class="dl-btn" style="padding:12px 18px;width:100%">\u062d\u0635\u0644 \u0639\u0644\u0649 \u0631\u0627\u0628\u0637 \u0627\u0644\u062a\u062d\u0645\u064a\u0644</button>
+  </form>
+  <div id="result" class="result" hidden aria-live="polite"></div>
+</section>
+<h2>\ud83d\udd25 \u0623\u0634\u0647\u0631 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a</h2>
+<div class="store-grid" dir="rtl">${grid || '<p class="meta">\u0627\u0644\u0641\u0647\u0631\u0633 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u062a\u0633\u062e\u064a\u0646… \u062d\u062f\u062b \u0627\u0644\u0635\u0641\u062d\u0629 \u0628\u0639\u062f \u0642\u0644\u064a\u0644.</p>'}</div>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · \u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0648\u0645\u062c\u0627\u0646\u064a · <span id="yr"></span></footer>
+<script src="/assets/app.js" defer></script>
+</main></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
+    "cache-control": "public, max-age=60" } });
+}
+
 async function handleSitemap(env) {
   const base = "https://apkha.ir";
   const statics = [
     ["/", "1.0", "daily"],
     ["/fa/", "0.9", "daily"],
+    ["/ar/", "0.9", "daily"],
     ["/faq.html", "0.6", "monthly"],
     ["/faq-en.html", "0.6", "monthly"],
     ["/guides/download-apk-without-vpn-en.html", "0.7", "weekly"],
@@ -1017,6 +1076,7 @@ async function handleHome(url, env, ctx) {
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://apkha.ir/">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
+<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
