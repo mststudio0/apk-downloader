@@ -142,7 +142,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4999900000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v499990000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -901,6 +901,7 @@ async function handleSitemap(env) {
     ["/fa/", "0.9", "daily"],
     ["/faq.html", "0.6", "monthly"],
     ["/faq-en.html", "0.6", "monthly"],
+    ["/guides/download-apk-without-vpn-en.html", "0.7", "weekly"],
     ["/guides/download-apk-without-vpn.html", "0.7", "weekly"],
   ];
   let rows = [];
@@ -1038,7 +1039,7 @@ async function handleHome(url, env, ctx) {
 </section>
 <h2>🔥 Trending apps</h2>
 <div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/faq.html">سوالات متداول</a> · <a href="/guides/download-apk-without-vpn.html">Guides</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/guides/download-apk-without-vpn-en.html">Guides</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
