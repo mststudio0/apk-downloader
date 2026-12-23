@@ -1,5 +1,5 @@
 /**
- * YOURDOMAIN APK Downloader — resolver v4 (APKPure app-API provider)
+ * APKHA APK Downloader — resolver v4 (APKPure app-API provider)
  *
  * BREAKTHROUGH: apkpure's mobile API (api.pureapk.com) accepts server requests
  * (no Cloudflare challenge) and returns signed download URLs on
