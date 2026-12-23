@@ -1039,7 +1039,7 @@ async function handleHome(url, env, ctx) {
 </section>
 <h2>🔥 Trending apps</h2>
 <div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/guides/download-apk-without-vpn-en.html">Guides</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/guides/download-apk-without-vpn-en.html">Guides</a> · <a href="/dmca.html">DMCA</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
