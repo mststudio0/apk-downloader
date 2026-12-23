@@ -125,8 +125,22 @@ async function probePlay(pkg) {
     const title = (html.match(/<title[^>]*>([^<]+?)\s*[-\u2013]\s*Apps on Google Play<\/title>/) || [])[1] || null;
     const icon = (html.match(/<meta property="og:image" content="([^"]+)"/) || [])[1] || null;
     const cat = (html.match(/"applicationCategory\\?":\\?"([A-Z_]+)\\?"/) || html.match(/"applicationCategory":"([A-Z_]+)"/) || [])[1] || null;
+    const desc = (html.match(/<meta name="description"[^>]*content="([^"]{10,})"/) || [])[1] || null;
+    let shots = null;
+    try {
+      const seen = new Set();
+      if (icon) seen.add(icon.split("=")[0]); // dedupe by base URL (icon has =w… suffix)
+      const urls = [...html.matchAll(/https:\\/\\/play-lh\\.googleusercontent\\.com\\/[A-Za-z0-9_-]+/g)]
+        .map(m => m[0].replace(/\\/g, ""));
+      shots = [];
+      for (const u of urls) {
+        if (!seen.has(u)) { seen.add(u); shots.push(u); }
+        if (shots.length >= 4) break;
+      }
+      shots = shots.length ? JSON.stringify(shots) : null;
+    } catch { shots = null; }
     if (!title) return null;
-    return { name: title, icon: icon, cat: cat };
+    return { name: title, icon: icon, cat: cat, desc: desc, shots: shots };
   } catch (e) { return null; }
 }
 
@@ -143,7 +157,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v49999000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v499990000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -582,7 +596,11 @@ async function ensureSchema(env) {
   }
   await ensureSchema._done;
   if (!ensureSchema._cat) {
-    ensureSchema._cat = env.DB.prepare("ALTER TABLE apps ADD COLUMN cat TEXT").run().catch(() => {});
+    ensureSchema._cat = (async () => {
+      for (const col of ["cat", "desc", "shots"]) {
+        try { await env.DB.prepare("ALTER TABLE apps ADD COLUMN " + col + " TEXT").run(); } catch {}
+      }
+    })();
   }
   await ensureSchema._cat;
 }
@@ -591,11 +609,13 @@ async function ensureSchema(env) {
 async function upsertApp(env, info) {
   if (!env.DB || !info.pkg) return;
   await env.DB.prepare(
-    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-     ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?8`
+    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, desc, shots, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?8)
+     ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?8,
+       cat=COALESCE(?7, cat), desc=COALESCE(?9, desc), shots=COALESCE(?10, shots)`
   ).bind(info.pkg, info.name || null, info.version || null, info.icon || null,
-         info.size || null, info.type || null, info.cat || null, Date.now()).run();
+         info.size || null, info.type || null, info.cat || null, Date.now(),
+         info.desc || null, info.shots || null).run();
 }
 
 /** cron: keep the catalog fresh, oldest entries first */
@@ -623,7 +643,12 @@ async function backfillCategories(env, ctx, limit) {
       try {
         const play = await probePlay(row.pkg);
         if (play && play.cat) {
-          await env.DB.prepare("UPDATE apps SET cat = ?1 WHERE pkg = ?2").bind(play.cat, row.pkg).run();
+          await env.DB.prepare("UPDATE apps SET cat = ?1, desc = COALESCE(?2, desc), shots = COALESCE(?3, shots) WHERE pkg = ?4")
+            .bind(play.cat, play.desc || null, play.shots || null, row.pkg).run();
+          done++;
+        } else if (play && (play.desc || play.shots)) {
+          await env.DB.prepare("UPDATE apps SET desc = COALESCE(?1, desc), shots = COALESCE(?2, shots) WHERE pkg = ?3")
+            .bind(play.desc || null, play.shots || null, row.pkg).run();
           done++;
         }
       } catch {}
@@ -739,7 +764,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type , desc: r.desc, shots: r.shots };
     ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
   } else {
     try {
@@ -781,6 +806,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 <p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>
+${renderRich(info.desc, info.shots, "fa")}
 <p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
@@ -854,7 +880,7 @@ async function handleArAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type , desc: r.desc, shots: r.shots };
     ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
   } else {
     try {
@@ -889,6 +915,7 @@ async function handleArAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 <p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>
+${renderRich(info.desc, info.shots, "ar")}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 <p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
 </main></body></html>`;
@@ -1004,6 +1031,28 @@ ${items.join("\n")}
     "cache-control": "public, max-age=3600" } });
 }
 
+/** rich app content (desc + screenshots) — hotlinked from Google CDN, zero bandwidth for us */
+function renderRich(desc, shots, lang) {
+  let out = "";
+  if (desc) {
+    const d = esc(desc);
+    const t = lang === "fa" ? "درباره این اپلیکیشن" : lang === "ar" ? "عن هذا التطبيق" : "About this app";
+    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${d}</p>\n`;
+  }
+  if (shots) {
+    try {
+      const list = JSON.parse(shots).slice(0, 4);
+      if (list.length) {
+        const t = lang === "fa" ? "اسکرین‌شات‌ها" : lang === "ar" ? "لقطات الشاشة" : "Screenshots";
+        out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">\n`;
+        for (const u of list) out += `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer" loading="lazy" style="height:300px;border-radius:10px;flex-shrink:0" onerror="this.remove()">\n`;
+        out += `</div>\n`;
+      }
+    } catch {}
+  }
+  return out;
+}
+
 async function handleAppPage(pkg, env, ctx) {
   if (!env.DB) { // no DB bound yet: resolve live and still show something
     try {
@@ -1020,7 +1069,7 @@ async function handleAppPage(pkg, env, ctx) {
         var info = { pkg, ...live };
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
-      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type };
+      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type , desc: r.desc, shots: r.shots };
       ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
     }
   }
@@ -1055,6 +1104,7 @@ async function handleAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 <p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>
+${renderRich(info.desc, info.shots, "en")}
 <p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
