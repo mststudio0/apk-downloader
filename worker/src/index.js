@@ -143,7 +143,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4999900000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v49999000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -931,7 +931,7 @@ async function handleArHome(url, env, ctx) {
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
   <a href="/ar/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
-  <a href="/" class="meta" style="text-decoration:none">English</a>
+  <nav class="meta" style="display:flex;gap:12px"><a href="/" style="text-decoration:none">English</a><a href="/fa/" style="text-decoration:none">فارسی</a></nav>
 </header>
 <section class="hero">
   <h1>\u062a\u062d\u0645\u064a\u0644 \u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f — <span style="color:#2563eb">\u062f\u0648\u0646 VPN</span></h1>
@@ -1085,7 +1085,7 @@ async function handleHome(url, env, ctx) {
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
   <a href="/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
-  <a href="/fa/" class="meta" style="text-decoration:none">فارسی</a>
+  <nav class="meta" style="display:flex;gap:12px"><a href="/fa/" style="text-decoration:none">فارسی</a><a href="/ar/" style="text-decoration:none">عربي</a></nav>
 </header>
 <section class="hero">
   <h1>Download Android Apps — <span style="color:#2563eb">No VPN Needed</span></h1>
