@@ -1,4 +1,4 @@
-/* YOURDOMAIN APK Downloader — front-end resolver client (v2)
+/* APKHA APK Downloader — front-end resolver client (v2)
  * Talks to the site's own Worker at /api/resolve (same origin).
  * Supports single-file results and split-file (XAPK) results.
  */
