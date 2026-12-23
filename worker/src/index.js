@@ -143,7 +143,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4999900000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v49999000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -965,6 +965,9 @@ async function handleSitemap(env) {
     ["/guides/download-apk-without-vpn.html", "0.7", "weekly"],
     ["/guides/download-apk-without-vpn-en.html", "0.7", "weekly"],
     ["/guides/download-apk-without-vpn-ar.html", "0.7", "weekly"],
+    ["/guides/xapk-fa.html", "0.7", "weekly"],
+    ["/guides/xapk-en.html", "0.7", "weekly"],
+    ["/guides/xapk-ar.html", "0.7", "weekly"],
     ["/faq.html", "0.6", "monthly"],
     ["/faq-en.html", "0.6", "monthly"],
     ["/guides/download-apk-without-vpn-en.html", "0.7", "weekly"],
