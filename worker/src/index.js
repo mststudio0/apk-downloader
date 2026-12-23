@@ -88,13 +88,16 @@ export default {
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
       let log = null;
+    let catCount = null;
     try {
       if (env.DB) {
         const lr = await env.DB.prepare("SELECT ts, name, status, detail FROM health_log ORDER BY ts DESC LIMIT 8").all();
         log = lr.results || [];
+        const cr = await env.DB.prepare("SELECT COUNT(*) AS n FROM apps WHERE cat IS NOT NULL").first();
+        catCount = cr ? cr.n : 0;
       }
     } catch {}
-    return json({ ok: true, service: "apk-resolver-v4.5", poolSize: getPool(env).length, lastChecks: log,
+    return json({ ok: true, service: "apk-resolver-v4.5", poolSize: getPool(env).length, lastChecks: log, catCount,
         sources: { "apkpure-app-api": { ok: pure.ok, restingUntil: pure.until || null, lastError: pure.error || null } },
         mirror: env.PURE_MIRROR ? "configured" : "not configured", profiles: PURE_PROFILES.length, ts: Date.now() });
     }
@@ -132,7 +135,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v49999/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v499990/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
