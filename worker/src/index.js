@@ -83,6 +83,7 @@ export default {
     if (url.pathname.startsWith("/fa/apk/")) return handleFaAppPage(decodeURIComponent(url.pathname.slice("/fa/apk/".length)), env, ctx);
     if (url.pathname.startsWith("/ar/apk/")) return handleArAppPage(decodeURIComponent(url.pathname.slice("/ar/apk/".length)), env, ctx);
     if (url.pathname === "/ar/" || url.pathname === "/ar") return handleArHome(url, env, ctx);
+    if (url.pathname === "/fa/" || url.pathname === "/fa") return handleFaHome(url, env, ctx);
     if (url.pathname === "/api/resolve") return handleResolve(request, url, env, ctx);
     const appPage = url.pathname.match(/^\/apk\/([A-Za-z0-9._]+)\/?$/);
     if (appPage && PKG_RE.test(appPage[1])) return handleAppPage(appPage[1], env, ctx);
@@ -157,7 +158,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v4999900000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -923,63 +924,6 @@ ${renderRich(info.desc, info.shots, "ar")}
     "cache-control": "public, max-age=600" } });
 }
 
-async function handleArHome(url, env, ctx) {
-  let rows = [];
-  if (env.DB) {
-    await ensureSchema(env);
-    const r = await env.DB.prepare(
-      "SELECT pkg, name, version, icon, type, size FROM apps ORDER BY updated_at DESC LIMIT 24").all();
-    rows = r.results || [];
-  }
-  const card = (x) => `<a class="store-card" href="/ar/apk/${esc(x.pkg)}" dir="rtl">
-    ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
-    <b>${esc(x.name || x.pkg)}</b><small class="meta">${esc(x.pkg)}</small></a>`;
-  const grid = rows.map(card).join("");
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>apkha — \u062a\u062d\u0645\u064a\u0644 \u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f APK \u0645\u062c\u0627\u0646\u0627\u064b \u0628\u062f\u0648\u0646 VPN</title>
-<meta name="description" content="\u062a\u062d\u0645\u064a\u0644 \u0645\u0644\u0641\u0627\u062a APK \u0648 XAPK \u0644\u0644\u0623\u0646\u062f\u0631\u0648\u064a\u062f \u0645\u0628\u0627\u0634\u0631\u0629 \u0648\u0645\u062c\u0627\u0646\u0627\u064b \u0645\u0646 apkha.ir — \u062f\u0648\u0646 VPN \u0648\u062f\u0648\u0646 \u062d\u0633\u0627\u0628 \u062c\u0648\u062c\u0644.">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="APKHA">
-<meta property="og:title" content="APKHA — \u062a\u062d\u0645\u064a\u0644 APK \u0628\u062f\u0648\u0646 VPN">
-<meta property="og:description" content="\u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f \u0645\u0646 apkha.ir — \u0633\u0631\u064a\u0639 \u0648\u0645\u062c\u0627\u0646\u064a.">
-<meta property="og:image" content="https://apkha.ir/assets/og.png">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://apkha.ir/ar/">
-<link rel="alternate" hreflang="en" href="https://apkha.ir/">
-<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
-<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
-<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
-<link rel="alternate" hreflang="x-default" href="https://apkha.ir/">
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0f172a">
-<link rel="stylesheet" href="/assets/style.css">
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
-<header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
-  <a href="/ar/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
-  <nav class="meta" style="display:flex;gap:12px"><a href="/" style="text-decoration:none">English</a><a href="/fa/" style="text-decoration:none">فارسی</a></nav>
-</header>
-<section class="hero">
-  <h1>\u062a\u062d\u0645\u064a\u0644 \u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f — <span style="color:#2563eb">\u062f\u0648\u0646 VPN</span></h1>
-  <p class="meta">\u0636\u0639 \u0631\u0627\u0628\u0637 \u062a\u0637\u0628\u064a\u0642 \u0645\u0646 \u062c\u0648\u062c\u0644 \u0628\u0644\u0627\u064a \u0623\u0648 \u0627\u0633\u0645 \u0627\u0644\u062d\u0632\u0645\u0629 — \u0648\u0627\u0644\u0645\u0644\u0641 \u064a\u062a\u062d\u0645\u0644 \u0647\u0646\u0627 \u0645\u0628\u0627\u0634\u0631\u0629.</p>
-  <form id="dl-form" class="box" autocomplete="off" style="margin:14px 0;display:flex;flex-direction:column;gap:10px;max-width:560px">
-    <input id="pkg" name="pkg" type="text" inputmode="url" placeholder="https://play.google.com/store/apps/details?id=… or com.whatsapp"
-      style="padding:12px;width:100%;box-sizing:border-box;border:1px solid var(--border,#ddd);border-radius:12px">
-    <button id="go" class="dl-btn" style="padding:12px 18px;width:100%">\u062d\u0635\u0644 \u0639\u0644\u0649 \u0631\u0627\u0628\u0637 \u0627\u0644\u062a\u062d\u0645\u064a\u0644</button>
-  </form>
-  <div id="result" class="result" hidden aria-live="polite"></div>
-</section>
-<h2>\ud83d\udd25 \u0623\u0634\u0647\u0631 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a</h2>
-<div class="store-grid" dir="rtl">${grid || '<p class="meta">\u0627\u0644\u0641\u0647\u0631\u0633 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u062a\u0633\u062e\u064a\u0646… \u062d\u062f\u062b \u0627\u0644\u0635\u0641\u062d\u0629 \u0628\u0639\u062f \u0642\u0644\u064a\u0644.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · \u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0648\u0645\u062c\u0627\u0646\u064a · <a href="/ar/faq.html">\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0634\u0627\u0626\u0639\u0629</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629</a> · <a href="/guides/ar.html">\u0627\u0644\u062f\u0644\u064a\u0644</a> · <span id="yr"></span></footer>
-<script src="/assets/app.js" defer></script>
-</main></body></html>`;
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
-    "cache-control": "public, max-age=60" } });
-}
-
 async function handleSitemap(env) {
   const base = "https://apkha.ir";
   const statics = [
@@ -1114,60 +1058,115 @@ ${renderRich(info.desc, info.shots, "en")}
     "cache-control": "public, max-age=600" } });
 }
 
-async function handleHome(url, env, ctx) {
-  let rows = [];
+/* ---------- unified trilingual home (one template, three languages) ---------- */
+const HOME_LABELS = {
+  en: { html:"en", dir:"ltr", tag:"Download Android Apps — <span style=\"color:#2563eb\">No VPN Needed</span>",
+        sub:"Paste a Google Play link or package name — the file downloads right here.",
+        btn:"Get Download Link", newest:"🆕 Latest apps", games:"🎮 New games", discover:"🔥 Discover apps",
+        guides:"📚 Guides", guidesSub:"Step-by-step tutorials — download & install without a VPN",
+        empty:"Catalog is warming up… refresh in a minute.",
+        faLink:"فارسی", arLink:"عربي", home:"/" },
+  fa: { html:"fa", dir:"rtl", tag:"دانلود اپلیکیشن اندروید — <span style=\"color:#2563eb\">بدون فیلترشکن</span>",
+        sub:"لینک گوگل پلی یا نام پکیج را بچسبانید — فایل همین‌جا آماده می‌شود.",
+        btn:"دریافت لینک دانلود", newest:"🆕 جدیدترین اپلیکیشن‌ها", games:"🎮 بازی‌های جدید", discover:"🔥 کشف کنید",
+        guides:"📚 راهنماها", guidesSub:"آموزش قدم‌به‌قدم دانلود و نصب بدون فیلترشکن",
+        empty:"کاتالوگ در حال گرم شدن است… یک دقیقه دیگر رفرش کنید.",
+        faLink:"English", arLink:"عربي", home:"/" },
+  ar: { html:"ar", dir:"rtl", tag:"تحميل تطبيقات أندرويد — <span style=\"color:#2563eb\">دون VPN</span>",
+        sub:"ضع رابط تطبيق من جوجل بلاي أو اسم الحزمة — والملف يتحمل هنا مباشرة.",
+        btn:"احصل على رابط التحميل", newest:"🆕 أحدث التطبيقات", games:"🎮 ألعاب جديدة", discover:"🔥 اكتشف التطبيقات",
+        guides:"📚 الأدلة", guidesSub:"دروس خطوة بخطوة للتحميل والتثبيت بدون VPN",
+        empty:"الفهرس أثناء التسخين… حدّث الصفحة بعد قليل.",
+        faLink:"English", arLink:"فارسی", home:"/ar/" },
+};
+const GUIDE_LINKS = {
+  en: [["/guides/download-apk-without-vpn-en.html","Download APKs without a VPN"], ["/guides/xapk-en.html","What is an XAPK?"]],
+  fa: [["/guides/download-apk-without-vpn.html","دانلود APK بدون فیلترشکن"], ["/guides/xapk-fa.html","فایل XAPK چیست؟"]],
+  ar: [["/guides/download-apk-without-vpn-ar.html","تحميل APK بدون VPN"], ["/guides/xapk-ar.html","ما هو ملف XAPK؟"]],
+};
+async function renderHomeShared(lang, env, ctx) {
+  const L = HOME_LABELS[lang], prefix = lang === "en" ? "" : "/" + lang;
+  await ensureSchema(env);
+  let apps = [], games = [];
   if (env.DB) {
-    await ensureSchema(env);
-    const r = await env.DB.prepare(
-      "SELECT pkg, name, version, icon, type, size FROM apps ORDER BY updated_at DESC LIMIT 24").all();
-    rows = r.results || [];
+    try {
+      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, updated_at FROM apps ORDER BY updated_at DESC LIMIT 24").all();
+      apps = r.results || [];
+      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size FROM apps WHERE cat = 'GAME' ORDER BY updated_at DESC LIMIT 12").all();
+      games = g.results || [];
+    } catch {}
   }
-  const card = (x) => `<a class="store-card" href="/apk/${esc(x.pkg)}">
+  const card = (x) => `<a class="store-card" href="${prefix}/apk/${esc(x.pkg)}">
     ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
     <b>${esc(x.name || x.pkg)}</b><small class="meta">${esc(x.pkg)}</small></a>`;
-  const grid = rows.map(card).join("");
-  const html = `<!doctype html><html lang="en"><head>
+  const strip = (list) => list.map(card).join("");
+  const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>apkha — Free APK & XAPK Downloads for Android, No VPN Needed</title>
-<meta name="description" content="Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN. Search thousands of apps.">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="APKHA">
-<meta property="og:title" content="APKHA — Free APK Downloads, No VPN Needed">
-<meta property="og:description" content="Direct APK & XAPK downloads from apkha.ir — fast, free, no VPN.">
-<meta property="og:image" content="https://apkha.ir/assets/og.png">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="https://apkha.ir/">
+<title>apkha — ${lang==="en"?"Free APK & XAPK Downloads for Android, No VPN Needed":lang==="fa"?"دانلود رایگان APK و XAPK برای اندروید — بدون فیلترشکن":"تحميل مجاني لملفات APK و XAPK — بدون VPN"}</title>
+<meta name="description" content="${lang==="en"?"Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN.":lang==="fa"?"دانلود مستقیم و رایگان فایل APK و XAPK هر اپلیکیشن اندرویدی از apkha.ir — بدون VPN، بدون اکانت گوگل.":"تحميل ملفات APK و XAPK مجاناً — مباشرة وسريعة من apkha.ir دون VPN."}">
+<link rel="canonical" href="https://apkha.ir/${lang==="en"?"":lang+"/"}">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
 <link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
+<link rel="alternate" hreflang="x-default" href="https://apkha.ir/">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"apkha","url":"https://apkha.ir/","potentialAction":{"@type":"SearchAction","target":"https://apkha.ir/search?q={query}","query-input":"required name=query"}}</script>
+<meta property="og:site_name" content="APKHA">
+<meta property="og:image" content="https://apkha.ir/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
-  <a href="/" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
-  <nav class="meta" style="display:flex;gap:12px"><a href="/fa/" style="text-decoration:none">فارسی</a><a href="/ar/" style="text-decoration:none">عربي</a></nav>
+  <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
+  <nav class="meta" style="display:flex;gap:10px;align-items:center">
+    <a href="/search" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
+    <details style="position:relative">
+      <summary style="list-style:none;cursor:pointer;font-size:1.2rem">🌐</summary>
+      <div style="position:absolute;inset-inline-end:0;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 0;min-width:110px;box-shadow:0 6px 18px rgba(20,40,80,.12);z-index:10;display:flex;flex-direction:column">
+        <a href="/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">English</a>
+        <a href="/fa/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">فارسی</a>
+        <a href="/ar/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">العربية</a>
+      </div>
+    </details>
+  </nav>
 </header>
 <section class="hero">
-  <h1>Download Android Apps — <span style="color:#2563eb">No VPN Needed</span></h1>
-  <p class="meta">Paste a Google Play link or package name — the file downloads right here.</p>
+  <h1>${L.tag}</h1>
+  <p class="meta">${L.sub}</p>
   <form id="dl-form" class="box" autocomplete="off" style="margin:14px 0;display:flex;flex-direction:column;gap:10px;max-width:560px">
     <input id="pkg" name="pkg" type="text" inputmode="url" placeholder="https://play.google.com/store/apps/details?id=… or com.whatsapp"
       style="padding:12px;width:100%;box-sizing:border-box;border:1px solid var(--border,#ddd);border-radius:12px">
-    <button id="go" class="dl-btn" style="padding:12px 18px;width:100%">Get Download Link</button>
+    <button id="go" class="dl-btn" style="padding:12px 18px;width:100%">${L.btn}</button>
   </form>
   <div id="result" class="result" hidden aria-live="polite"></div>
 </section>
-<h2>🔥 Trending apps</h2>
-<div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/guides/en.html">Guides</a> · <a href="/dmca.html">DMCA</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
+<h2>${L.newest}</h2>
+<div class="store-grid" dir="${L.dir}">${strip(apps) || `<p class="meta">${L.empty}</p>`}</div>
+${games.length ? `<h2>${L.games}</h2>
+<div class="store-grid" dir="${L.dir}">${strip(games)}</div>` : ""}
+<h2>${L.guides}</h2>
+<p class="meta" style="margin-top:4px">${L.guidesSub}</p>
+<div class="grid3" dir="${L.dir}">
+${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="justify-content:flex-start"><b>${t}</b></a>`).join("\n")}
+</div>
+<footer class="meta" style="margin:30px 0 20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
+  <span>apkha.ir · ${lang==="en"?"free & fast Android downloads":lang==="fa"?"دانلود مستقیم و رایگان":"تحميل مباشر ومجاني"}</span>
+  <a href="${lang==="en"?"/faq-en.html":lang==="fa"?"/faq.html":"/ar/faq.html"}">${lang==="en"?"FAQ":lang==="fa"?"سوالات متداول":"الأسئلة الشائعة"}</a>
+  <a href="${lang==="en"?"/guides/en.html":lang==="fa"?"/guides/fa.html":"/guides/ar.html"}">${lang==="en"?"Guides":lang==="fa"?"راهنماها":"الأدلة"}</a>
+  <a href="${lang==="en"?"/dmca.html":"/"+lang+"/dmca.html"}">DMCA</a>
+  <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":"حریم خصوصی"}</a>
+  <span id="yr"></span>
+</footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=60" } });
 }
+async function handleHome(url, env, ctx) { return renderHomeShared("en", env, ctx); }
+async function handleFaHome(url, env, ctx) { return renderHomeShared("fa", env, ctx); }
+async function handleArHome(url, env, ctx) { return renderHomeShared("ar", env, ctx); }
 
 async function handleSearchPage(url, env, ctx) {
   const q = (url.searchParams.get("q") || "").trim();
