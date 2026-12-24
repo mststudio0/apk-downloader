@@ -158,7 +158,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -774,6 +774,7 @@ async function handleFaAppPage(pkg, env, ctx) {
       info = { pkg, ...live };
     } catch { return new Response("Not found", { status: 404 }); }
   }
+  const hasFile = !!(info.size || info.type);
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg);
@@ -806,7 +807,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   <div><h1 style="font-size:20px;margin:0">دانلود ${name} برای اندروید</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
-<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>
+${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
 ${renderRich(info.desc, info.shots, "fa")}
 <p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
@@ -890,6 +891,7 @@ async function handleArAppPage(pkg, env, ctx) {
       info = { pkg, ...live };
     } catch { return new Response("Not found", { status: 404 }); }
   }
+  const hasFile = !!(info.size || info.type);
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg);
@@ -915,7 +917,7 @@ async function handleArAppPage(pkg, env, ctx) {
   <div><h1 style="font-size:20px;margin:0">تحميل ${name} للأندرويد</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
-<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>
+${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
 ${renderRich(info.desc, info.shots, "ar")}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 <p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
@@ -1020,6 +1022,7 @@ async function handleAppPage(pkg, env, ctx) {
       ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
     }
   }
+  const hasFile = !!(info.size || info.type);
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const html = `<!doctype html><html lang="en"><head>
@@ -1050,7 +1053,7 @@ async function handleAppPage(pkg, env, ctx) {
   <div><h1 style="font-size:20px;margin:0">${esc(info.name || pkg)}</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
-<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>
+${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
 ${renderRich(info.desc, info.shots, "en")}
 <p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
@@ -1090,9 +1093,9 @@ async function renderHomeShared(lang, env, ctx) {
   let apps = [], games = [];
   if (env.DB) {
     try {
-      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, updated_at FROM apps ORDER BY updated_at DESC LIMIT 24").all();
+      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, updated_at FROM apps WHERE size IS NOT NULL ORDER BY updated_at DESC LIMIT 24").all();
       apps = r.results || [];
-      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size FROM apps WHERE cat = 'GAME' ORDER BY updated_at DESC LIMIT 12").all();
+      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size FROM apps WHERE cat = 'GAME' AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
       games = g.results || [];
     } catch {}
   }
