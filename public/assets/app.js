@@ -16,7 +16,10 @@
       direct: "Download",
       splitsNote: "This app ships as a split package (that is how Google delivers it since 2021). Download all files below, then install them together with SAI (Split APKs Installer): open SAI → Install → select ALL the downloaded files.",
       externalNote: "No direct file was available — continuing on the source page.",
-      errPrefix: "Error: "
+      errPrefix: "Error: ",
+      pending: (n) => "✓ " + n + " exists on Google Play and our fetch engine is retrieving it right now — the download link usually appears within a few hours. Please try again soon.",
+      fail: "The file could not be fetched right now — please try again in a moment.",
+      failDetail: "Technical details: "
     },
     fa: {
       resolving: "در حال جست‌وجوی اپ در منابع…",
