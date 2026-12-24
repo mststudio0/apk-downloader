@@ -158,7 +158,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -911,7 +911,7 @@ async function handleArAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head><body><main class="container" dir="rtl">
-<a href="/" style="text-decoration:none;color:inherit">← APKHA</a>
+<a href="/ar/" style="text-decoration:none;color:inherit">← APKHA</a>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
   <div><h1 style="font-size:20px;margin:0">تحميل ${name} للأندرويد</h1>
@@ -1162,7 +1162,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
   <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":"حریم خصوصی"}</a>
   <span id="yr"></span>
 </footer>
-<script src="/assets/app.js?v=117" defer></script>
+<script src="/assets/app.js?v=118" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=60" } });
