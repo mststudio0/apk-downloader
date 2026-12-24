@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  var LANG = document.documentElement.lang === "fa" ? "fa" : "en";
+  var LANG = document.documentElement.lang === "fa" ? "fa" : document.documentElement.lang === "ar" ? "ar" : "en";
   var MSG = {
     en: {
       resolving: "Looking up the app across sources…",
@@ -27,7 +27,24 @@
       direct: "دانلود",
       splitsNote: "این اپ به‌صورت بسته چندتکه است (گوگل از ۲۰۲۱ همین‌طور تحویل می‌دهد). همه فایل‌های زیر را دانلود کنید و بعد با هم نصبشان کنید: اپ SAI را باز کنید → Install → همه فایل‌های دانلودشده را انتخاب کنید.",
       externalNote: "فایل مستقیم پیدا نشد — ادامه در صفحه منبع.",
-      errPrefix: "خطا: "
+      errPrefix: "خطا: ",
+      pending: (n) => "✓ " + n + " در گوگل پلی موجود است و موتور ما در حال دریافت آن است — لینک دانلود معمولاً طی چند ساعت آماده می‌شود. کمی بعد دوباره امتحان کنید.",
+      fail: "در حال حاضر امکان دریافت فایل نیست — چند لحظه بعد دوباره امتحان کنید.",
+      failDetail: "جزئیات فنی: "
+    },
+    ar: {
+      resolving: "جارٍ البحث عن التطبيق في المصادر…",
+      notFound: "لم يتم العثور على هذه الحزمة. تحقق من اسم الحزمة أو رابط بلاي وحاول مجدداً.",
+      badInput: "الرجاء لصق رابط جوجل بلاي أو اسم حزمة مثل com.example.app",
+      network: "الخدمة غير متوفرة مؤقتاً. حاول بعد قليل.",
+      from: "المصدر", version: "الإصدار", size: "الحجم", files: "الملفات",
+      direct: "تحميل",
+      splitsNote: "هذا التطبيق يأتي كحزمة مقسمة (هكذا يوزعها جوجل منذ 2021). حمّل جميع الملفات أدناه ثم ثبّتها معاً عبر تطبيق SAI: افتح SAI ← Install ← اختر جميع الملفات المحملة.",
+      externalNote: "لم يتوفر ملف مباشر — المتابعة في صفحة المصدر.",
+      errPrefix: "خطأ: ",
+      pending: (n) => "✓ " + n + " متوفر على جوجل بلاي ومحركنا يقوم بجلبه الآن — سيظهر رابط التحميل خلال ساعات عادةً. حاول مجدداً بعد قليل.",
+      fail: "تعذّر الحصول على الملف حالياً — حاول بعد قليل.",
+      failDetail: "تفاصيل تقنية: "
     }
   };
 
@@ -119,7 +136,10 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
         if (d && d.ok && (d.url || (d.files && d.files.length))) showResult(d);
-        else showError((d && d.message) || MSG[LANG].notFound);
+        else if (d && d.error === "pending_fetch") showError(MSG[LANG].pending((d.play && d.play.name) || ""));
+        else if (d && d.error === "not_found") showError(MSG[LANG].notFound);
+        else if (d && d.message) show('<p class="err">' + esc(MSG[LANG].errPrefix + MSG[LANG].fail) + '</p><p class="meta">' + esc(MSG[LANG].failDetail + d.message) + "</p>");
+        else showError(MSG[LANG].notFound);
       })
       .catch(function () { showError(MSG[LANG].network); })
       .finally(function () { btn.disabled = false; });
