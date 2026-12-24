@@ -158,7 +158,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1126,7 +1126,7 @@ async function renderHomeShared(lang, env, ctx) {
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
     <a href="/search" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
     <details style="position:relative">
-      <summary style="list-style:none;cursor:pointer;font-size:1.2rem;display:flex;align-items:center;gap:5px">🌐<b style="font-size:.9rem;color:var(--fg,#1c2733)">${lang.toUpperCase()}</b></summary>
+      <summary style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 10px;font-size:1.05rem;box-shadow:0 2px 8px rgba(20,40,80,.06)">🌐<b style="font-size:.85rem;color:var(--fg,#1c2733)">${lang.toUpperCase()}</b><span style="font-size:.7rem;color:var(--muted,#5c6b7f)">▾</span></summary>
       <div style="position:absolute;inset-inline-end:0;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 0;min-width:110px;box-shadow:0 6px 18px rgba(20,40,80,.12);z-index:10;display:flex;flex-direction:column">
         <a href="/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">English</a>
         <a href="/fa/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">فارسی</a>
@@ -1162,7 +1162,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
   <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":"حریم خصوصی"}</a>
   <span id="yr"></span>
 </footer>
-<script src="/assets/app.js" defer></script>
+<script src="/assets/app.js?v=117" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=60" } });
