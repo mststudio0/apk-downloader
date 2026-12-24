@@ -157,7 +157,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v499990000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v4999900000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -973,7 +973,7 @@ async function handleArHome(url, env, ctx) {
 </section>
 <h2>\ud83d\udd25 \u0623\u0634\u0647\u0631 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a</h2>
 <div class="store-grid" dir="rtl">${grid || '<p class="meta">\u0627\u0644\u0641\u0647\u0631\u0633 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u062a\u0633\u062e\u064a\u0646… \u062d\u062f\u062b \u0627\u0644\u0635\u0641\u062d\u0629 \u0628\u0639\u062f \u0642\u0644\u064a\u0644.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · \u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0648\u0645\u062c\u0627\u0646\u064a · <a href="/ar/faq.html">\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0634\u0627\u0626\u0639\u0629</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629</a> · <a href="/guides/download-apk-without-vpn-ar.html">\u0627\u0644\u062f\u0644\u064a\u0644</a> · <span id="yr"></span></footer>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · \u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0648\u0645\u062c\u0627\u0646\u064a · <a href="/ar/faq.html">\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0634\u0627\u0626\u0639\u0629</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629</a> · <a href="/guides/ar.html">\u0627\u0644\u062f\u0644\u064a\u0644</a> · <span id="yr"></span></footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
@@ -995,6 +995,9 @@ async function handleSitemap(env) {
     ["/guides/xapk-fa.html", "0.7", "weekly"],
     ["/guides/xapk-en.html", "0.7", "weekly"],
     ["/guides/xapk-ar.html", "0.7", "weekly"],
+    ["/guides/fa.html", "0.8", "weekly"],
+    ["/guides/en.html", "0.8", "weekly"],
+    ["/guides/ar.html", "0.8", "weekly"],
     ["/faq.html", "0.6", "monthly"],
     ["/faq-en.html", "0.6", "monthly"],
     ["/guides/download-apk-without-vpn-en.html", "0.7", "weekly"],
@@ -1159,7 +1162,7 @@ async function handleHome(url, env, ctx) {
 </section>
 <h2>🔥 Trending apps</h2>
 <div class="store-grid">${grid || '<p class="meta">Catalog is warming up… refresh in a minute.</p>'}</div>
-<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/guides/download-apk-without-vpn-en.html">Guides</a> · <a href="/dmca.html">DMCA</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
+<footer class="meta" style="margin:30px 0 20px">apkha.ir · free & fast Android downloads · <a href="/faq-en.html">FAQ</a> · <a href="/guides/en.html">Guides</a> · <a href="/dmca.html">DMCA</a> · <a href="/privacy.html">privacy</a> · <span id="yr"></span></footer>
 <script src="/assets/app.js" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
