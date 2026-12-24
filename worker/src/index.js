@@ -130,8 +130,8 @@ async function probePlay(pkg) {
     try {
       const seen = new Set();
       if (icon) seen.add(icon.split("=")[0]); // dedupe by base URL (icon has =w… suffix)
-      const urls = [...html.matchAll(/https:\\/\\/play-lh\\.googleusercontent\\.com\\/[A-Za-z0-9_-]+/g)]
-        .map(m => m[0].replace(/\\/g, ""));
+      const urls = [...html.matchAll(/https:\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+/g)]
+        .map(m => m[0]);
       shots = [];
       for (const u of urls) {
         if (!seen.has(u)) { seen.add(u); shots.push(u); }
