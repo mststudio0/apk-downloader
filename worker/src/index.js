@@ -1123,7 +1123,7 @@ async function renderHomeShared(lang, env, ctx) {
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
     <a href="/search" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
     <details style="position:relative">
-      <summary style="list-style:none;cursor:pointer;font-size:1.2rem">🌐</summary>
+      <summary style="list-style:none;cursor:pointer;font-size:1.2rem;display:flex;align-items:center;gap:5px">🌐<b style="font-size:.9rem;color:var(--fg,#1c2733)">${lang.toUpperCase()}</b></summary>
       <div style="position:absolute;inset-inline-end:0;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 0;min-width:110px;box-shadow:0 6px 18px rgba(20,40,80,.12);z-index:10;display:flex;flex-direction:column">
         <a href="/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">English</a>
         <a href="/fa/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">فارسی</a>
