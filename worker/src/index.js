@@ -169,7 +169,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -777,7 +777,12 @@ async function handleFaAppPage(pkg, env, ctx) {
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
     info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full };
-    ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
+    ctx.waitUntil((async () => {
+      try {
+        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots) WHERE pkg = ?5").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, pkg).run(); }
+        const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
+      } catch {}
+    })());
   } else {
     try {
       const live = await getPureCached(env, ctx, pkg);
@@ -894,7 +899,12 @@ async function handleArAppPage(pkg, env, ctx) {
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
     info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full };
-    ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
+    ctx.waitUntil((async () => {
+      try {
+        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots) WHERE pkg = ?5").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, pkg).run(); }
+        const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
+      } catch {}
+    })());
   } else {
     try {
       const live = await getPureCached(env, ctx, pkg);
@@ -992,6 +1002,17 @@ ${items.join("\n")}
 }
 
 /** rich app content (desc + screenshots) — hotlinked from Google CDN, zero bandwidth for us */
+async function probePlayCached(env, ctx, pkg) {
+  const cache = cache_();
+  const key = new Request(`https://cache.local/probe/${pkg}`);
+  const hit = await cache.match(key);
+  if (hit) return await hit.json();
+  const out = await probePlay(pkg);
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(out || {}), {
+    headers: { "content-type": "application/json", "cache-control": "max-age=3600" } })));
+  return out || {};
+}
+
 function appSeed(s) { let h = 0; for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) >>> 0; return h; }
 
 const ROLE_FA = { GAME: "بازی", COMMUNICATION: "پیام‌رسان", SOCIAL: "شبکه اجتماعی", FINANCE: "اپلیکیشن مالی", VIDEO_PLAYERS: "برنامه پخش ویدیو", MUSIC_AND_AUDIO: "برنامه موسیقی", PHOTOGRAPHY: "برنامه عکاسی و ویرایش تصویر", PRODUCTIVITY: "ابزار بهره‌وری", TOOLS: "ابزار کاربردی", EDUCATION: "اپلیکیشن آموزشی", SHOPPING: "اپلیکیشن خرید", NEWS_AND_MAGAZINES: "برنامه خبری", ENTERTAINMENT: "برنامه سرگرمی", HEALTH_AND_FITNESS: "اپلیکیشن سلامت", TRAVEL_AND_LOCAL: "برنامه سفر", MAPS_AND_NAVIGATION: "برنامه نقشه", LIFESTYLE: "اپلیکیشن سبک زندگی", BUSINESS: "اپلیکیشن کاری", SPORTS: "برنامه ورزشی", DATING: "اپلیکیشن آشنایی", WEATHER: "برنامه آب‌وهوا", PERSONALIZATION: "ابزار شخصی‌سازی", BOOKS_AND_REFERENCE: "اپلیکیشن کتاب", FOOD_AND_DRINK: "برنامه غذایی", ART_AND_DESIGN: "اپلیکیشن هنر و طراحی", AUTO_AND_VEHICLES: "برنامه خودرو", BEAUTY: "اپلیکیشن زیبایی", PARENTING: "اپلیکیشن والدگری", MEDICAL: "اپلیکیشن پزشکی", HOUSE_AND_HOME: "برنامه خانه", WEAR: "برنامه ساعت هوشمند" };
@@ -1117,7 +1138,7 @@ function renderInfoBox(info, lang) {
   <div style="padding:10px 14px;font-weight:700;font-size:15px;border-bottom:1px solid var(--border,#e5e9f0)">ℹ️ ${L.title}</div>
   <table style="width:100%;border-collapse:collapse">${tr}</table>
   <a href="https://play.google.com/store/apps/details?id=${esc(info.pkg)}" target="_blank" rel="noopener nofollow" style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--border,#e5e9f0);text-decoration:none;font-size:13.5px;color:var(--muted,#5c6b7f)">
-  <span style="display:inline-flex;width:22px;height:22px;border-radius:6px;background:#e8f0fe;align-items:center;justify-content:center;font-size:12px;color:#1a73e8">▶</span>
+  <span style="display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><path fill="#00d7fe" d="M325.3 234.3L104.6 13l280.8 161.2-60.1 60.1zM47 0C34 6.8 25.3 19.2 25.3 35.3v441.3c0 16.1 8.7 28.5 21.7 35.3l256.6-256L47 0zm425.2 225.6l-58.9-34.1-65.7 64.5 65.7 64.5 60.1-34.1c18-14.3 18-46.5-1.2-60.8zM104.6 499l280.8-161.2-60.1-60.1L104.6 499z"/></svg></span>
   ${L.gp} <span style="margin-inline-start:auto">↗</span></a></div>`;
 }
 
@@ -1130,10 +1151,11 @@ function renderRich(info, lang) {
     const ps = story.map(p => `<p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0 0 10px">${esc(p)}</p>`).join("\n");
     out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2>${ps}\n`;
   }
-  if (desc) {
-    const t = lang === "fa" ? "خلاصه توضیحات" : lang === "ar" ? "ملخص الوصف" : "Description summary";
+  if (desc && lang === "en") {
+    // Play text is English; per language-of-page rule it is shown on the
+    // English page only until AI translations (story) exist for fa/ar.
     const sm = summarize(desc, lang);
-    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${esc(sm)}</p>\n`;
+    out += `<h2 style="font-size:17px;margin:24px 0 8px">Description summary</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${esc(sm)}</p>\n`;
   }
   if (shots) {
     try {
@@ -1166,7 +1188,12 @@ async function handleAppPage(pkg, env, ctx) {
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
       var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full };
-      ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
+      ctx.waitUntil((async () => {
+      try {
+        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots) WHERE pkg = ?5").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, pkg).run(); }
+        const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
+      } catch {}
+    })());
     }
   }
   const hasFile = !!(info.size || info.type);
