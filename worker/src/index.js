@@ -169,7 +169,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -650,17 +650,17 @@ async function refreshCatalog(env, ctx) {
 async function backfillCategories(env, ctx, limit) {
   if (!env.DB) return;
   try {
-    const r = await env.DB.prepare("SELECT pkg FROM apps WHERE cat IS NULL ORDER BY updated_at DESC LIMIT " + Number(limit || 3)).all();
+    const r = await env.DB.prepare("SELECT pkg FROM apps WHERE cat IS NULL OR full IS NULL ORDER BY updated_at DESC LIMIT " + Number(limit || 3)).all();
     for (const row of r.results || []) {
       try {
         const play = await probePlay(row.pkg);
         if (play && play.cat) {
-          await env.DB.prepare("UPDATE apps SET cat = ?1, desc = COALESCE(?2, desc), shots = COALESCE(?3, shots) WHERE pkg = ?4")
-            .bind(play.cat, play.desc || null, play.shots || null, row.pkg).run();
+          await env.DB.prepare("UPDATE apps SET cat = ?1, desc = COALESCE(?2, desc), shots = COALESCE(?3, shots), full = COALESCE(?4, full) WHERE pkg = ?5")
+            .bind(play.cat, play.desc || null, play.shots || null, play.full || null, row.pkg).run();
           done++;
         } else if (play && (play.desc || play.shots)) {
-          await env.DB.prepare("UPDATE apps SET desc = COALESCE(?1, desc), shots = COALESCE(?2, shots) WHERE pkg = ?3")
-            .bind(play.desc || null, play.shots || null, row.pkg).run();
+          await env.DB.prepare("UPDATE apps SET desc = COALESCE(?1, desc), shots = COALESCE(?2, shots), full = COALESCE(?3, full) WHERE pkg = ?4")
+            .bind(play.desc || null, play.shots || null, play.full || null, row.pkg).run();
           done++;
         }
       } catch {}
@@ -819,7 +819,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
-${renderRich(info, "fa")}
+${renderInfoBox(info, "fa")}${renderRich(info, "fa")}
 <p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
@@ -929,7 +929,7 @@ async function handleArAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
-${renderRich(info, "ar")}
+${renderInfoBox(info, "ar")}${renderRich(info, "ar")}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 <p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
 </main></body></html>`;
@@ -1075,15 +1075,50 @@ function appStory(lang, info) {
 function summarize(text, lang) {
   if (!text) return null;
   let t = String(text).replace(/\s+/g, " ").trim();
-  if (t.length <= 300) return t;
-  const parts = t.split(/(?<=[.!?\u061F\u06D4])\s+/).filter(s => s.length > 15);
-  let out = "";
-  for (const s of parts) {
-    if ((out + " " + s).length > 320) break;
-    out += (out ? " " : "") + s;
+  if (t.length <= 480) return t;
+  const raw = String(text).split(/\n+|[.!?\u061F\u06D4](?=\s|$)/)
+    .map(s => s.replace(/\s+/g, " ").trim()).filter(s => s.length > 25 && !/^https?:\/\//.test(s));
+  const KW = ["feature","you can","your","supports","free","millions","more than","join","experience","play","download","world","game","design","build","discover","enjoy","create","easy","fast","unique","best","all-new","unlock","explore","challenge"];
+  const scored = raw.map((s, i) => {
+    const low = s.toLowerCase();
+    let sc = 0;
+    if (i < 2) sc += 12;
+    if (s.length >= 40 && s.length <= 220) sc += 4;
+    for (const k of KW) if (low.includes(k)) sc += 3;
+    if (/\b(app|game|version)\b/.test(low)) sc += 2;
+    return { s, sc, i };
+  }).sort((a, b) => b.sc - a.sc || a.i - b.i);
+  const picked = [];
+  let len = 0;
+  for (const it of scored) {
+    if (picked.length >= 5 || len + it.s.length > 520) continue;
+    picked.push(it.i); len += it.s.length;
   }
-  if (!out) out = t.slice(0, 300);
-  return out.trim() + (lang === "fa" ? "…" : lang === "ar" ? "…" : "…");
+  picked.sort((a, b) => a - b);
+  const out = picked.map(i => raw[i]).join(" ") || t.slice(0, 480);
+  return out.trim() + "…";
+}
+
+function renderInfoBox(info, lang) {
+  if (!info) return "";
+  const L = {
+    en: { title: "App information", version: "Version", cat: "Category", size: "Size", type: "File type", updated: "Updated", gp: "Available on Google Play", cur: "en-US" },
+    fa: { title: "اطلاعات تکمیلی برنامه", version: "نسخه", cat: "دسته‌بندی", size: "حجم", type: "نوع فایل", updated: "آخرین بروزرسانی", gp: "موجود در گوگل پلی", cur: "fa-IR" },
+    ar: { title: "معلومات إضافية", version: "الإصدار", cat: "التصنيف", size: "الحجم", type: "نوع الملف", updated: "آخر تحديث", gp: "متوفر على جوجل بلاي", cur: "ar-EG" },
+  }[lang];
+  const rows = [];
+  if (info.version) rows.push([L.version, "v" + info.version]);
+  if (info.cat) rows.push([L.cat, catTitle(info.cat)]);
+  if (info.size) rows.push([L.size, fmtBytes(info.size)]);
+  rows.push([L.type, (info.type || "apk").toUpperCase()]);
+  if (info.updated_at) { try { rows.push([L.updated, new Date(info.updated_at).toLocaleDateString(L.cur)]); } catch {} }
+  const tr = rows.map(r => `<tr><td style="padding:7px 12px;color:var(--muted,#5c6b7f);font-size:13.5px;white-space:nowrap">${r[0]}</td><td style="padding:7px 12px;font-size:13.5px;font-weight:600">${esc(String(r[1]))}</td></tr>`).join("");
+  return `<div style="margin:20px 0;border:1px solid var(--border,#e5e9f0);border-radius:14px;background:var(--card,#fff);overflow:hidden">
+  <div style="padding:10px 14px;font-weight:700;font-size:15px;border-bottom:1px solid var(--border,#e5e9f0)">ℹ️ ${L.title}</div>
+  <table style="width:100%;border-collapse:collapse">${tr}</table>
+  <a href="https://play.google.com/store/apps/details?id=${esc(info.pkg)}" target="_blank" rel="noopener nofollow" style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--border,#e5e9f0);text-decoration:none;font-size:13.5px;color:var(--muted,#5c6b7f)">
+  <span style="display:inline-flex;width:22px;height:22px;border-radius:6px;background:#e8f0fe;align-items:center;justify-content:center;font-size:12px;color:#1a73e8">▶</span>
+  ${L.gp} <span style="margin-inline-start:auto">↗</span></a></div>`;
 }
 
 function renderRich(info, lang) {
@@ -1166,7 +1201,7 @@ async function handleAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
-${renderRich(info, "en")}
+${renderInfoBox(info, "en")}${renderRich(info, "en")}
 <p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
