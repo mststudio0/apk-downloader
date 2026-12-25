@@ -158,7 +158,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1074,7 +1074,7 @@ const HOME_LABELS = {
         btn:"دریافت لینک دانلود", newest:"🆕 جدیدترین اپلیکیشن‌ها", games:"🎮 بازی‌های جدید", discover:"🔥 کشف کنید",
         guides:"📚 راهنماها", guidesSub:"آموزش قدم‌به‌قدم دانلود و نصب بدون فیلترشکن",
         empty:"کاتالوگ در حال گرم شدن است… یک دقیقه دیگر رفرش کنید.",
-        faLink:"English", arLink:"عربي", home:"/" },
+        faLink:"English", arLink:"عربي", home:"/fa/" },
   ar: { html:"ar", dir:"rtl", tag:"تحميل تطبيقات أندرويد — <span style=\"color:#2563eb\">دون VPN</span>",
         sub:"ضع رابط تطبيق من جوجل بلاي أو اسم الحزمة — والملف يتحمل هنا مباشرة.",
         btn:"احصل على رابط التحميل", newest:"🆕 أحدث التطبيقات", games:"🎮 ألعاب جديدة", discover:"🔥 اكتشف التطبيقات",
@@ -1124,7 +1124,7 @@ async function renderHomeShared(lang, env, ctx) {
 <header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
-    <a href="/search" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
+    <a href="${lang==="en"?"/search":"/search?lang="+lang}" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
     <details style="position:relative">
       <summary style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 10px;font-size:1.05rem;box-shadow:0 2px 8px rgba(20,40,80,.06)">🌐<b style="font-size:.85rem;color:var(--fg,#1c2733)">${lang.toUpperCase()}</b><span style="font-size:.7rem;color:var(--muted,#5c6b7f)">▾</span></summary>
       <div style="position:absolute;inset-inline-end:0;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 0;min-width:110px;box-shadow:0 6px 18px rgba(20,40,80,.12);z-index:10;display:flex;flex-direction:column">
@@ -1173,6 +1173,16 @@ async function handleArHome(url, env, ctx) { return renderHomeShared("ar", env, 
 
 async function handleSearchPage(url, env, ctx) {
   const q = (url.searchParams.get("q") || "").trim();
+  const lang = url.searchParams.get("lang") === "fa" || url.searchParams.get("lang") === "ar" ? url.searchParams.get("lang") : "en";
+  const prefix = lang === "en" ? "" : "/" + lang;
+  const T = {
+    en: { dir:"ltr", title:'Search', ph:"app name or package", btn:"Search",
+          empty:'No apps in catalog match. Try resolving a Google Play link on the home page — it gets added automatically.', home:"/", back:"← Home" },
+    fa: { dir:"rtl", title:'جستجو', ph:"نام اپلیکیشن یا نام پکیج", btn:"جستجو",
+          empty:'اپی در کاتالوگ پیدا نشد. لینک گوگل پلی را در صفحه اصلی وارد کنید — خودکار اضافه می‌شود.', home:"/fa/", back:"← صفحه اصلی" },
+    ar: { dir:"rtl", title:'بحث', ph:"اسم التطبيق أو اسم الحزمة", btn:"بحث",
+          empty:'لا يوجد تطبيق مطابق في الفهرس. جرّب رابط جوجل بلاي في الصفحة الرئيسية — يُضاف تلقائياً.', home:"/ar/", back:"← الصفحة الرئيسية" },
+  }[lang];
   let rows = [];
   if (env.DB && q) {
     await ensureSchema(env);
@@ -1185,17 +1195,19 @@ async function handleSearchPage(url, env, ctx) {
     rows = r.results || [];
   }
   const items = rows.map(x => `<li style="margin:10px 0">
-    <a href="/apk/${esc(x.pkg)}" style="display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none">
+    <a href="${prefix}/apk/${esc(x.pkg)}" style="display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none">
       ${x.icon ? `<img src="${esc(x.icon)}" width="44" height="44" referrerpolicy="no-referrer" style="border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:44px;height:44px"></div>'}
       <span><b>${esc(x.name || x.pkg)}</b><br><small class="meta">${esc(x.pkg)}${x.version ? " · v" + esc(x.version) : ""}</small></span>
     </a></li>`).join("");
-  const html = `<!doctype html><html lang="en"><head>
+  const html = `<!doctype html><html lang="${lang}" dir="${T.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>Search "${esc(q)}" — apkha.ir</title><link rel="stylesheet" href="/assets/style.css">
+<title>${T.title} "${esc(q)}" — apkha.ir</title><link rel="stylesheet" href="/assets/style.css">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
-<form action="/search" style="margin:14px 0"><input name="q" value="${esc(q)}" placeholder="app name or package" style="padding:10px;width:60%;border:1px solid #ddd;border-radius:10px"> <button class="dl-btn" style="padding:10px 16px">Search</button></form>
-<ul style="list-style:none;padding:0">${items || '<p class="meta">No apps in catalog match. Try resolving a Google Play link on the home page — it gets added automatically.</p>'}</ul>
+<p style="margin:10px 0"><a href="${T.home}" style="text-decoration:none">${T.back}</a></p>
+<form action="/search" style="margin:14px 0">${lang!=="en"?'<input type="hidden" name="lang" value="'+lang+'">':""}<input name="q" value="${esc(q)}" placeholder="${T.ph}" style="padding:10px;width:60%;border:1px solid #ddd;border-radius:10px"> <button class="dl-btn" style="padding:10px 16px">${T.btn}</button></form>
+<ul style="list-style:none;padding:0">${items || `<p class="meta">${T.empty}</p>`}</ul>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=120" } });
