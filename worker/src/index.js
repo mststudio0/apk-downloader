@@ -158,7 +158,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -765,7 +765,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type , desc: r.desc, shots: r.shots };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots };
     ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
   } else {
     try {
@@ -808,7 +808,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
-${renderRich(info.desc, info.shots, "fa")}
+${renderRich(info, "fa")}
 <p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
@@ -882,7 +882,7 @@ async function handleArAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type , desc: r.desc, shots: r.shots };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots };
     ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
   } else {
     try {
@@ -918,7 +918,7 @@ async function handleArAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
-${renderRich(info.desc, info.shots, "ar")}
+${renderRich(info, "ar")}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 <p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
 </main></body></html>`;
@@ -981,12 +981,98 @@ ${items.join("\n")}
 }
 
 /** rich app content (desc + screenshots) — hotlinked from Google CDN, zero bandwidth for us */
-function renderRich(desc, shots, lang) {
+function appSeed(s) { let h = 0; for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) >>> 0; return h; }
+
+const ROLE_FA = { GAME: "بازی", COMMUNICATION: "پیام‌رسان", SOCIAL: "شبکه اجتماعی", FINANCE: "اپلیکیشن مالی", VIDEO_PLAYERS: "برنامه پخش ویدیو", MUSIC_AND_AUDIO: "برنامه موسیقی", PHOTOGRAPHY: "برنامه عکاسی و ویرایش تصویر", PRODUCTIVITY: "ابزار بهره‌وری", TOOLS: "ابزار کاربردی", EDUCATION: "اپلیکیشن آموزشی", SHOPPING: "اپلیکیشن خرید", NEWS_AND_MAGAZINES: "برنامه خبری", ENTERTAINMENT: "برنامه سرگرمی", HEALTH_AND_FITNESS: "اپلیکیشن سلامت", TRAVEL_AND_LOCAL: "برنامه سفر", MAPS_AND_NAVIGATION: "برنامه نقشه", LIFESTYLE: "اپلیکیشن سبک زندگی", BUSINESS: "اپلیکیشن کاری", SPORTS: "برنامه ورزشی", DATING: "اپلیکیشن آشنایی", WEATHER: "برنامه آب‌وهوا", PERSONALIZATION: "ابزار شخصی‌سازی", BOOKS_AND_REFERENCE: "اپلیکیشن کتاب", FOOD_AND_DRINK: "برنامه غذایی", ART_AND_DESIGN: "اپلیکیشن هنر و طراحی", AUTO_AND_VEHICLES: "برنامه خودرو", BEAUTY: "اپلیکیشن زیبایی", PARENTING: "اپلیکیشن والدگری", MEDICAL: "اپلیکیشن پزشکی", HOUSE_AND_HOME: "برنامه خانه", WEAR: "برنامه ساعت هوشمند" };
+const ROLE_AR = { GAME: "لعبة", COMMUNICATION: "تطبيق مراسلة", SOCIAL: "شبكة اجتماعية", FINANCE: "تطبيق مالي", VIDEO_PLAYERS: "تطبيق مشاهدة الفيديو", MUSIC_AND_AUDIO: "تطبيق موسيقى", PHOTOGRAPHY: "تطبيق تصوير وتحرير الصور", PRODUCTIVITY: "أداة إنتاجية", TOOLS: "أداة عملية", EDUCATION: "تطبيق تعليمي", SHOPPING: "تطبيق تسوق", NEWS_AND_MAGAZINES: "تطبيق أخبار", ENTERTAINMENT: "تطبيق ترفيه", HEALTH_AND_FITNESS: "تطبيق صحة", TRAVEL_AND_LOCAL: "تطبيق سفر", MAPS_AND_NAVIGATION: "تطبيق خرائط", LIFESTYLE: "تطبيق نمط حياة", BUSINESS: "تطبيق عمل", SPORTS: "تطبيق رياضة", DATING: "تطبيق مواعدة", WEATHER: "تطبيق طقس", PERSONALIZATION: "أداة تخصيص", BOOKS_AND_REFERENCE: "تطبيق كتب", FOOD_AND_DRINK: "تطبيق طعام", ART_AND_DESIGN: "تطبيق فن وتصميم", AUTO_AND_VEHICLES: "تطبيق سيارات", BEAUTY: "تطبيق جمال", PARENTING: "تطبيق أبوة", MEDICAL: "تطبيق طبي", HOUSE_AND_HOME: "تطبيق منزل", WEAR: "تطبيق ساعة ذكية" };
+const ROLE_EN = { GAME: "game", COMMUNICATION: "messaging app", SOCIAL: "social network app", FINANCE: "finance app", VIDEO_PLAYERS: "video player app", MUSIC_AND_AUDIO: "music app", PHOTOGRAPHY: "photo & camera app", PRODUCTIVITY: "productivity tool", TOOLS: "utility app", EDUCATION: "education app", SHOPPING: "shopping app", NEWS_AND_MAGAZINES: "news app", ENTERTAINMENT: "entertainment app", HEALTH_AND_FITNESS: "health app", TRAVEL_AND_LOCAL: "travel app", MAPS_AND_NAVIGATION: "maps app", LIFESTYLE: "lifestyle app", BUSINESS: "business app", SPORTS: "sports app", DATING: "dating app", WEATHER: "weather app", PERSONALIZATION: "customization tool", BOOKS_AND_REFERENCE: "books app", FOOD_AND_DRINK: "food app", ART_AND_DESIGN: "art & design app", AUTO_AND_VEHICLES: "automotive app", BEAUTY: "beauty app", PARENTING: "parenting app", MEDICAL: "medical app", HOUSE_AND_HOME: "home app", WEAR: "wearable app" };
+
+function appStory(lang, info) {
+  const name = info.name || info.pkg;
+  const cat = info.cat || "";
+  const role = (lang === "fa" ? ROLE_FA : lang === "ar" ? ROLE_AR : ROLE_EN)[cat];
+  const seed = appSeed(info.pkg || name);
+  const v = info.version ? ("v" + info.version) : (lang === "fa" ? "جدید" : lang === "ar" ? "الأحدث" : "latest");
+  const mb = info.size ? Math.round(info.size / 1048576) : 0;
+  const sizeTxt = mb ? (lang === "fa" ? mb + " مگابایت" : lang === "ar" ? mb + " ميجابايت" : mb + " MB") : "";
+  const isGame = cat === "GAME";
+  const fileTxt = info.type === "xapk" ? (lang === "fa" ? "بسته XAPK" : lang === "ar" ? "حزمة XAPK" : "XAPK package")
+    : (lang === "fa" ? "فایل APK" : lang === "ar" ? "ملف APK" : "APK file");
+  const P = [];
+
+  if (lang === "fa") {
+    const openers = [
+      `%s یک ${role || "اپلیکیشن اندروید"} است که برای کاربرانی که به دنبال یک ${isGame ? "تجربه بازی" : "ابزار کاربردی و روان"} روی دستگاه اندروید هستند طراحی شده است.`,
+      `${role || "اپلیکیشن اندروید"} %s در گوگل پلی بسیار محبوب است و کاربران زیادی در سراسر جهان دارد.`,
+      `اگر به دنبال ${isGame ? "یک بازی جذاب" : "یک اپلیکیشن مطمئن"} برای اندروید هستید، %s یکی از گزینه‌هایی است که ارزش امتحان دارد.`
+    ];
+    const details = [
+      `${v === "جدید" ? "جدیدترین نسخه" : "نسخه " + v}${sizeTxt ? " با حجم حدود " + sizeTxt : ""} در APKHA آماده دانلود است؛ ${fileTxt} رسمی و سالم که مستقیماً و بدون نیاز به حساب گوگل یا فیلترشکن روی گوشی شما نصب می‌شود.`,
+      `در این صفحه می‌توانید ${fileTxt} ${v === "جدید" ? "جدیدترین نسخه" : "نسخه " + v}${sizeTxt ? " با حجم " + sizeTxt : ""} دریافت کنید — بدون ثبت‌نام، بدون محدودیت جغرافیایی و با لینک مستقیم.`,
+      `APKHA ${v === "جدید" ? "جدیدترین نسخه" : "نسخه " + v} این ${role || "اپلیکیشن"} را ${sizeTxt ? "با حجم " + sizeTxt : ""} فراهم کرده تا کاربران ایرانی بدون سپری‌شدن از تحریم فروشگاه گوگل، آن را مستقیم نصب کنند.`
+    ];
+    const tips = [
+      `برای نصب کافی است فایل را دانلود کنید و اجازه «نصب از منابع ناشناس» را بدهید؛ داده‌ها و تنظیمات شما دست‌نخورده می‌مانند.`,
+      `پیش از نصب، نسخه قبلی را می‌توانید نگه دارید — نصب روی نسخه قدیمی‌تر بدون حذف اطلاعات انجام می‌شود.`,
+      `پس از دانلود، نصب کمتر از یک دقیقه طول می‌کشد و به‌روزرسانی‌های بعدی را هم می‌توانید از همین صفحه دریافت کنید.`
+    ];
+    P.push(openers[seed % 3].replace(/%s/g, name));
+    P.push(details[Math.abs(seed >>> 3) % 3].replace(/%s/g, name));
+    P.push(tips[(seed >>> 5) % 3]);
+  } else if (lang === "ar") {
+    const openers = [
+      `%s هو ${role || "تطبيق أندرويد"} صُمم للمستخدمين الباحثين عن ${isGame ? "تجربة لعب ممتعة" : "أداة عملية وسلسة"} على أجهزة أندرويد.`,
+      `يُعد ${role || "هذا التطبيق"} %s من الخيارات الشائعة بين مستخدمي أندرويد حول العالم.`,
+      `إن كنت تبحث عن ${isGame ? "لعبة مشوقة" : "تطبيق موثوق"} لهاتفك، فإن %s خيار يستحق التجربة.`
+    ];
+    const details = [
+      `${v === "الأحدث" ? "أحدث إصدار" : "الإصدار " + v}${sizeTxt ? " بحجم حوالي " + sizeTxt : ""} متوفر الآن على APKHA — ${fileTxt} رسمي وسليم يُثبّت مباشرة دون حساب جوجل أو VPN.`,
+      `من هذه الصفحة يمكنك تنزيل ${fileTxt} ${v === "الأحدث" ? "لأحدث إصدار" : "للإصدار " + v}${sizeTxt ? " بحجم " + sizeTxt : ""} — بدون تسجيل وبدون قيود جغرافية وبرابط مباشر.`,
+      `يوفر APKHA ${v === "الأحدث" ? "أحدث إصدار" : "الإصدار " + v} من هذا التطبيق ${sizeTxt ? "بحجم " + sizeTxt : ""} ليتمكن المستخدمون من تثبيته مباشرة متجاوزين قيود متجر جوجل.`
+    ];
+    const tips = [
+      `للتثبيت، نزّل الملف ثم فعّل خيار «التثبيت من مصادر غير معروفة»؛ بياناتك وإعداداتك تبقى كما هي.`,
+      `يمكنك التثبيت فوق الإصدار القديم دون حذف بياناتك.`,
+      `التثبيت يستغرق أقل من دقيقة بعد التنزيل، ويمكنك الحصول على التحديثات القادمة من الصفحة نفسها.`
+    ];
+    P.push(openers[seed % 3].replace(/%s/g, name));
+    P.push(details[Math.abs(seed >>> 3) % 3].replace(/%s/g, name));
+    P.push(tips[(seed >>> 5) % 3]);
+  } else {
+    const openers = [
+      `%s is a ${role || "Android app"} designed for users looking for ${isGame ? "an engaging gaming experience" : "a smooth, reliable tool"} on their Android device.`,
+      `${role ? "This " + role : "This Android app"}, %s, is among the popular Android apps worldwide.`,
+      `If you are looking for ${isGame ? "a fun game" : "a dependable " + (role || "app")} for Android, %s is worth trying.`
+    ];
+    const details = [
+      `${v === "latest" ? "The latest version" : "Version " + v}${sizeTxt ? " (" + sizeTxt + ")" : ""} is ready to download on APKHA — an official, intact ${fileTxt} that installs directly on your phone with no Google account and no VPN required.`,
+      `On this page you can grab the ${fileTxt} ${v === "latest" ? "of the latest version" : "of version " + v}${sizeTxt ? " (" + sizeTxt + ")" : ""} — no sign-up, no regional restrictions, direct link.`,
+      `APKHA provides ${v === "latest" ? "the latest version" : "version " + v} of this app${sizeTxt ? " (" + sizeTxt + ")" : ""} so users can install it directly, bypassing Google Play's regional restrictions.`
+    ];
+    const tips = [
+      `To install, download the file and allow "install from unknown sources"; your data and settings stay untouched.`,
+      `You can install it right over an older version without losing your data.`,
+      `Installation takes less than a minute after download, and future updates are available on this same page.`
+    ];
+    P.push(openers[seed % 3].replace(/%s/g, name));
+    P.push(details[Math.abs(seed >>> 3) % 3].replace(/%s/g, name));
+    P.push(tips[(seed >>> 5) % 3]);
+  }
+  return P.filter(s => s && !/(undefined|null)/.test(s));
+}
+
+function renderRich(info, lang) {
+  const desc = info && info.desc, shots = info && info.shots;
   let out = "";
-  if (desc) {
-    const d = esc(desc);
+  const story = appStory(lang, info || {});
+  if (story.length) {
     const t = lang === "fa" ? "درباره این اپلیکیشن" : lang === "ar" ? "عن هذا التطبيق" : "About this app";
-    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${d}</p>\n`;
+    const ps = story.map(p => `<p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0 0 10px">${esc(p)}</p>`).join("\n");
+    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2>${ps}\n`;
+  }
+  if (desc) {
+    const t = lang === "fa" ? "توضیح توسعه‌دهنده" : lang === "ar" ? "وصف المطوّر" : "Developer description";
+    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${esc(desc)}</p>\n`;
   }
   if (shots) {
     try {
@@ -1018,7 +1104,7 @@ async function handleAppPage(pkg, env, ctx) {
         var info = { pkg, ...live };
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
-      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type , desc: r.desc, shots: r.shots };
+      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots };
       ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
     }
   }
@@ -1054,7 +1140,7 @@ async function handleAppPage(pkg, env, ctx) {
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
-${renderRich(info.desc, info.shots, "en")}
+${renderRich(info, "en")}
 <p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
