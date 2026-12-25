@@ -127,6 +127,17 @@ async function probePlay(pkg) {
     const icon = (html.match(/<meta property="og:image" content="([^"]+)"/) || [])[1] || null;
     const cat = (html.match(/"applicationCategory\\?":\\?"([A-Z_]+)\\?"/) || html.match(/"applicationCategory":"([A-Z_]+)"/) || [])[1] || null;
     const desc = (html.match(/<meta name="description"[^>]*content="([^"]{10,})"/) || [])[1] || null;
+    let full = null;
+    try {
+      const fm = html.match(/<div[^>]*data-g-id="description"[^>]*>([\s\S]*?)<\/div>/);
+      if (fm) {
+        full = fm[1].replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")
+          .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
+          .replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+        if (full.length > 1500) full = full.slice(0, 1500);
+        if (full.length < 40) full = null;
+      }
+    } catch { full = null; }
     let shots = null;
     try {
       const seen = new Set();
@@ -141,7 +152,7 @@ async function probePlay(pkg) {
       shots = shots.length ? JSON.stringify(shots) : null;
     } catch { shots = null; }
     if (!title) return null;
-    return { name: title, icon: icon, cat: cat, desc: desc, shots: shots };
+    return { name: title, icon: icon, cat: cat, desc: desc, shots: shots, full: full };
   } catch (e) { return null; }
 }
 
@@ -158,7 +169,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -598,7 +609,7 @@ async function ensureSchema(env) {
   await ensureSchema._done;
   if (!ensureSchema._cat) {
     ensureSchema._cat = (async () => {
-      for (const col of ["cat", "desc", "shots"]) {
+      for (const col of ["cat", "desc", "shots", "full"]) {
         try { await env.DB.prepare("ALTER TABLE apps ADD COLUMN " + col + " TEXT").run(); } catch {}
       }
     })();
@@ -610,13 +621,13 @@ async function ensureSchema(env) {
 async function upsertApp(env, info) {
   if (!env.DB || !info.pkg) return;
   await env.DB.prepare(
-    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, desc, shots, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?8)
+    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, desc, shots, full, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?8)
      ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?8,
-       cat=COALESCE(?7, cat), desc=COALESCE(?9, desc), shots=COALESCE(?10, shots)`
+       cat=COALESCE(?7, cat), desc=COALESCE(?9, desc), shots=COALESCE(?10, shots), full=COALESCE(?11, full)`
   ).bind(info.pkg, info.name || null, info.version || null, info.icon || null,
          info.size || null, info.type || null, info.cat || null, Date.now(),
-         info.desc || null, info.shots || null).run();
+         info.desc || null, info.shots || null, info.full || null).run();
 }
 
 /** cron: keep the catalog fresh, oldest entries first */
@@ -765,7 +776,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full };
     ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
   } else {
     try {
@@ -882,7 +893,7 @@ async function handleArAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full };
     ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
   } else {
     try {
@@ -1061,8 +1072,22 @@ function appStory(lang, info) {
   return P.filter(s => s && !/(undefined|null)/.test(s));
 }
 
+function summarize(text, lang) {
+  if (!text) return null;
+  let t = String(text).replace(/\s+/g, " ").trim();
+  if (t.length <= 300) return t;
+  const parts = t.split(/(?<=[.!?\u061F\u06D4])\s+/).filter(s => s.length > 15);
+  let out = "";
+  for (const s of parts) {
+    if ((out + " " + s).length > 320) break;
+    out += (out ? " " : "") + s;
+  }
+  if (!out) out = t.slice(0, 300);
+  return out.trim() + (lang === "fa" ? "…" : lang === "ar" ? "…" : "…");
+}
+
 function renderRich(info, lang) {
-  const desc = info && info.desc, shots = info && info.shots;
+  const desc = (info && (info.full || info.desc)) || null, shots = info && info.shots;
   let out = "";
   const story = appStory(lang, info || {});
   if (story.length) {
@@ -1071,8 +1096,9 @@ function renderRich(info, lang) {
     out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2>${ps}\n`;
   }
   if (desc) {
-    const t = lang === "fa" ? "توضیح توسعه‌دهنده" : lang === "ar" ? "وصف المطوّر" : "Developer description";
-    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${esc(desc)}</p>\n`;
+    const t = lang === "fa" ? "خلاصه توضیحات" : lang === "ar" ? "ملخص الوصف" : "Description summary";
+    const sm = summarize(desc, lang);
+    out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0">${esc(sm)}</p>\n`;
   }
   if (shots) {
     try {
@@ -1104,7 +1130,7 @@ async function handleAppPage(pkg, env, ctx) {
         var info = { pkg, ...live };
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
-      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots };
+      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full };
       ctx.waitUntil((async () => { try { const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live }); } catch {} })());
     }
   }
