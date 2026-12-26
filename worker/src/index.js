@@ -174,7 +174,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1163,12 +1163,13 @@ function summarize(text, lang) {
 const GROQ_DAILY_CAP = 48;
 const GROQ_MODEL = "openai/gpt-oss-120b";
 
-async function groqStory(env, info) {
+async function groqStory(env, info, onlyLang) {
   const prompt =
     "You are the SEO copywriter for APKHA (apkha.ir), a trilingual APK download store for users in Iran. " +
     "App data: name=" + info.name + "; package=" + info.pkg + "; category=" + (info.cat || "unknown") +
     "; version=" + (info.version || "latest") + "; size=" + (info.size ? Math.round(info.size / 1048576) + " MB" : "unknown") +
     "; official Google Play description (reference only, DO NOT copy): " + String(info.full || info.desc || "").slice(0, 1200) + "\n" +
+    (onlyLang ? "Write ONLY the " + onlyLang + " entry. " : "") +
     "Write a unique, natural About paragraph per language (5-6 sentences). Rules: " +
     "1) Native rewriting per language - NOT a translation of the description or of the other languages. " +
     "2) Naturally include high-intent search keywords: English: \"{Name} APK download\", \"download {Name} for Android\"; Persian: \"دانلود {Name}\", \"دانلود {Name} برای اندروید\", \"{Name} APK\"; Arabic: \"تحميل {Name}\", \"تحميل {Name} للاندرويد\". " +
@@ -1178,19 +1179,32 @@ async function groqStory(env, info) {
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "authorization": "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" },
-    body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 1400, messages: [{ role: "user", content: prompt }] })
+    body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 2048, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
   });
   if (r.status === 429) throw new Error("groq 429");
   if (!r.ok) throw new Error("groq HTTP " + r.status);
   const j = await r.json();
-  let txt = j.choices?.[0]?.message?.content || "";
-  txt = txt.replace(/```json|```/g, "").trim();
-  const m = txt.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("groq parse");
-  const o = JSON.parse(m[0]);
+  let txt = (j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
+  let o = null;
+  try { o = JSON.parse(txt); } catch {}
+  if (!o || typeof o !== "object") {
+    const m = txt.match(/\{[\s\S]*\}/);
+    if (m) { try { o = JSON.parse(m[0]); } catch {} }
+  }
+  if (!o || typeof o !== "object") {
+    // last resort: extract each field by regex (handles trailing prose / truncation)
+    o = {};
+    for (const l of ["en", "fa", "ar"]) {
+      const f = txt.match(new RegExp('"' + l + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"'));
+      if (f) o[l] = f[1].replace(/\\n/g, " ").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+    }
+  }
+  const want = onlyLang ? [onlyLang] : ["en", "fa", "ar"];
   const story = {};
-  for (const l of ["en", "fa", "ar"]) if (typeof o[l] === "string" && o[l].length > 80) story[l] = o[l].trim();
-  if (Object.keys(story).length !== 3) throw new Error("groq incomplete");
+  for (const l of want) if (typeof o[l] === "string" && o[l].length > 80) story[l] = o[l].trim();
+  if (Object.keys(story).length < 2) throw new Error("groq incomplete: retry");
+  // >=2 good languages: store them; a missing language falls back to the
+  // template engine for that language only (never shown in the wrong language)
   return JSON.stringify(story);
 }
 
@@ -1203,15 +1217,36 @@ async function aiContent(env, ctx, limit) {
     if ((r0?.n || 0) >= GROQ_DAILY_CAP) return;
     const r = await env.DB.prepare("SELECT pkg, name, cat, version, size, desc, full FROM apps WHERE story IS NULL ORDER BY updated_at DESC LIMIT " + Number(limit || 2)).all();
     let done = 0;
+    let calls = 0; // per-hour request budget shared with top-up
     for (const row of r.results || []) {
+      if (calls >= (limit || 2)) break;
       try {
         const story = await groqStory(env, row);
         await env.DB.prepare("UPDATE apps SET story = ?1 WHERE pkg = ?2").bind(story, row.pkg).run();
-        done++;
+        done++; calls++;
       } catch (e) {
         await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'ai', 'fail', ?2)").bind(Date.now(), String(e.message).slice(0, 120)).run();
         break; // stop on first failure (429-safe): retry next hour
       }
+    }
+    // top-up: apps stored with a missing language get ONLY that language later
+    if (calls < (limit || 2)) {
+      try {
+        const r2 = await env.DB.prepare("SELECT pkg, name, cat, version, size, desc, full, story FROM apps WHERE story IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
+        for (const row of r2.results || []) {
+          if (calls >= (limit || 2)) break;
+          let s = null;
+          try { s = JSON.parse(row.story); } catch { continue; }
+          const missing = ["en", "fa", "ar"].find(l => !s[l]);
+          if (!missing) continue;
+          try {
+            const one = await groqStory(env, row, missing);
+            s[missing] = JSON.parse(one)[missing];
+            await env.DB.prepare("UPDATE apps SET story = ?1 WHERE pkg = ?2").bind(JSON.stringify(s), row.pkg).run();
+            done++; calls++;
+          } catch (e) { break; }
+        }
+      } catch {}
     }
     await env.DB.prepare("INSERT INTO usage_counters (k, n) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET n = n + ?2").bind(k, done).run();
     if (done > 0) await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'ai', 'ok', ?2)").bind(Date.now(), done + "/" + (r.results || []).length).run();
