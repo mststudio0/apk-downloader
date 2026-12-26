@@ -156,8 +156,14 @@ async function probePlay(pkg) {
       }
       shots = shots.length ? JSON.stringify(shots) : null;
     } catch { shots = null; }
+    let dev = null;
+    try {
+      const dm = html.match(/"author":\s*\[?\s*\{"@type":"[^"]+","name":"([^"]{2,80})"/) ||
+                 html.match(/\\"author\\":\s*\[?\s*\{\\"@type\\":\\"[^"]+\\",\\"name\\":\\"([^"]{2,80})\"/);
+      if (dm) dev = dm[1].trim();
+    } catch { dev = null; }
     if (!title) return null;
-    return { name: title, icon: icon, cat: cat, desc: desc, shots: shots, full: full };
+    return { name: title, icon: icon, cat: cat, desc: desc, shots: shots, full: full, dev: dev };
   } catch (e) { return null; }
 }
 
@@ -174,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -614,7 +620,7 @@ async function ensureSchema(env) {
   await ensureSchema._done;
   if (!ensureSchema._cat) {
     ensureSchema._cat = (async () => {
-      for (const col of ["cat", "desc", "shots", "full", "story"]) {
+      for (const col of ["cat", "desc", "shots", "full", "story", "dev"]) {
         try { await env.DB.prepare("ALTER TABLE apps ADD COLUMN " + col + " TEXT").run(); } catch {}
       }
     })();
@@ -626,13 +632,13 @@ async function ensureSchema(env) {
 async function upsertApp(env, info) {
   if (!env.DB || !info.pkg) return;
   await env.DB.prepare(
-    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, desc, shots, full, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?8)
+    `INSERT INTO apps (pkg, name, version, icon, size, type, cat, desc, shots, full, dev, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?12, ?8)
      ON CONFLICT(pkg) DO UPDATE SET name=?2, version=?3, icon=?4, size=?5, type=?6, updated_at=?8,
-       cat=COALESCE(?7, cat), desc=COALESCE(?9, desc), shots=COALESCE(?10, shots), full=COALESCE(?11, full)`
+       cat=COALESCE(?7, cat), desc=COALESCE(?9, desc), shots=COALESCE(?10, shots), full=COALESCE(?11, full), dev=COALESCE(?12, dev)`
   ).bind(info.pkg, info.name || null, info.version || null, info.icon || null,
          info.size || null, info.type || null, info.cat || null, Date.now(),
-         info.desc || null, info.shots || null, info.full || null).run();
+         info.desc || null, info.shots || null, info.full || null, info.dev || null).run();
 }
 
 /** cron: keep the catalog fresh, oldest entries first */
@@ -660,12 +666,12 @@ async function backfillCategories(env, ctx, limit) {
       try {
         const play = await probePlay(row.pkg);
         if (play && play.cat) {
-          await env.DB.prepare("UPDATE apps SET cat = ?1, desc = COALESCE(?2, desc), shots = COALESCE(?3, shots), full = COALESCE(?4, full) WHERE pkg = ?5")
-            .bind(play.cat, play.desc || null, play.shots || null, play.full || null, row.pkg).run();
+          await env.DB.prepare("UPDATE apps SET cat = ?1, desc = COALESCE(?2, desc), shots = COALESCE(?3, shots), full = COALESCE(?4, full), dev = COALESCE(?5, dev) WHERE pkg = ?6")
+            .bind(play.cat, play.desc || null, play.shots || null, play.full || null, play.dev || null, row.pkg).run();
           done++;
         } else if (play && (play.desc || play.shots)) {
-          await env.DB.prepare("UPDATE apps SET desc = COALESCE(?1, desc), shots = COALESCE(?2, shots), full = COALESCE(?3, full) WHERE pkg = ?4")
-            .bind(play.desc || null, play.shots || null, play.full || null, row.pkg).run();
+          await env.DB.prepare("UPDATE apps SET desc = COALESCE(?1, desc), shots = COALESCE(?2, shots), full = COALESCE(?3, full), dev = COALESCE(?4, dev) WHERE pkg = ?5")
+            .bind(play.desc || null, play.shots || null, play.full || null, play.dev || null, row.pkg).run();
           done++;
         }
       } catch {}
@@ -781,10 +787,10 @@ async function handleFaAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
     ctx.waitUntil((async () => {
       try {
-        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots) WHERE pkg = ?5").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, pkg).run(); }
+        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
         const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
       } catch {}
     })());
@@ -932,10 +938,10 @@ async function handleArAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
     ctx.waitUntil((async () => {
       try {
-        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots) WHERE pkg = ?5").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, pkg).run(); }
+        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
         const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
       } catch {}
     })());
@@ -1304,14 +1310,15 @@ async function relatedHTML(env, info, lang) {
 function renderInfoBox(info, lang) {
   if (!info) return "";
   const L = {
-    en: { title: "App information", version: "Version", cat: "Category", size: "Size", type: "File type", updated: "Updated", gp: "Available on Google Play", cur: "en-US" },
-    fa: { title: "اطلاعات تکمیلی برنامه", version: "نسخه", cat: "دسته‌بندی", size: "حجم", type: "نوع فایل", updated: "آخرین بروزرسانی", gp: "موجود در گوگل پلی", cur: "fa-IR" },
-    ar: { title: "معلومات إضافية", version: "الإصدار", cat: "التصنيف", size: "الحجم", type: "نوع الملف", updated: "آخر تحديث", gp: "متوفر على جوجل بلاي", cur: "ar-EG" },
+    en: { title: "App information", version: "Version", cat: "Category", size: "Size", type: "File type", updated: "Updated", dev: "Developer", gp: "Available on Google Play", cur: "en-US" },
+    fa: { title: "اطلاعات تکمیلی برنامه", version: "نسخه", cat: "دسته‌بندی", size: "حجم", type: "نوع فایل", updated: "آخرین بروزرسانی", dev: "توسعه‌دهنده", gp: "موجود در گوگل پلی", cur: "fa-IR" },
+    ar: { title: "معلومات إضافية", version: "الإصدار", cat: "التصنيف", size: "الحجم", type: "نوع الملف", updated: "آخر تحديث", dev: "المطوّر", gp: "متوفر على جوجل بلاي", cur: "ar-EG" },
   }[lang];
   const rows = [];
   if (info.version) rows.push([L.version, "v" + info.version]);
-  if (info.cat) rows.push([L.cat, catTitle(info.cat)]);
+  if (info.cat) rows.push([L.cat, catLangTitle(info.cat, lang)]);
   if (info.size) rows.push([L.size, fmtBytes(info.size)]);
+  if (info.dev) rows.push([L.dev, info.dev]);
   rows.push([L.type, (info.type || "apk").toUpperCase()]);
   if (info.updated_at) { try { rows.push([L.updated, new Date(info.updated_at).toLocaleDateString(L.cur)]); } catch {} }
   const tr = rows.map(r => `<tr><td style="padding:7px 12px;color:var(--muted,#5c6b7f);font-size:13.5px;white-space:nowrap">${r[0]}</td><td style="padding:7px 12px;font-size:13.5px;font-weight:600">${esc(String(r[1]))}</td></tr>`).join("");
@@ -1373,10 +1380,10 @@ async function handleAppPage(pkg, env, ctx) {
         var info = { pkg, ...live };
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
-      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story };
+      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
       ctx.waitUntil((async () => {
       try {
-        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots) WHERE pkg = ?5").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, pkg).run(); }
+        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
         const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
       } catch {}
     })());
