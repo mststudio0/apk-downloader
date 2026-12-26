@@ -5,7 +5,7 @@
   "assets": {
     "directory": "./public",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/", "/api/*", "/apk/*", "/search*", "/sitemap.xml", "/fa/", "/fa/apk/*", "/ar/", "/ar/apk/*", "/apps*"]
+    "run_worker_first": ["/", "/api/*", "/apk/*", "/search*", "/sitemap.xml", "/fa/", "/fa/apk/*", "/fa/apps/*", "/ar/", "/ar/apk/*", "/ar/apps/*", "/apps*"]
   },
   "d1_databases": [
     {
