@@ -170,7 +170,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1185,6 +1185,8 @@ async function aiContent(env, ctx, limit) {
   } catch {}
 }
 
+const CAT_I18N = { GAME:["بازی","لعبة"], SOCIAL:["شبکه‌های اجتماعی","الاجتماعية"], COMMUNICATION:["ارتباطات","التواصل"], FINANCE:["مالی","المالية"], TOOLS:["ابزارها","الأدوات"], VIDEO_PLAYERS:["پخش ویدیو","مشاهدة الفيديو"], MUSIC_AND_AUDIO:["موسیقی و صدا","الموسيقى والصوت"], PHOTOGRAPHY:["عکاسی","التصوير"], SHOPPING:["خرید","التسوق"], EDUCATION:["آموزش","التعليم"], PRODUCTIVITY:["بهره‌وری","الإنتاجية"], LIFESTYLE:["سبک زندگی","نمط الحياة"], HEALTH_AND_FITNESS:["سلامت و تناسب","الصحة واللياقة"], NEWS_AND_MAGAZINES:["اخبار","الأخبار"], ENTERTAINMENT:["سرگرمی","الترفيه"], TRAVEL_AND_LOCAL:["سفر","السفر"], MAPS_AND_NAVIGATION:["نقشه و مسیریابی","الخرائط"], FOOD_AND_DRINK:["غذا و نوشیدنی","الطعام والشراب"], BUSINESS:["کسب‌وکار","الأعمال"], DATING:["آشنایی","المواعدة"], SPORTS:["ورزش","الرياضة"], WEATHER:["آب‌وهوا","الطقس"], PERSONALIZATION:["شخصی‌سازی","التخصيص"], HOUSE_AND_HOME:["خانه","المنزل"], LIBRARIES_AND_DEMO:["کتابخانه‌ها","المكتبات"], AUTO_AND_VEHICLES:["خودرو","السيارات"], BEAUTY:["زیبایی","الجمال"], BOOKS_AND_REFERENCE:["کتاب","الكتب"], EVENTS:["رویدادها","الأحداث"], FAMILY:["خانواده","العائلة"], ART_AND_DESIGN:["هنر و طراحی","الفن والتصميم"], ANDROID_WEAR:["ساعت هوشمند","الساعة الذكية"], MEDICAL:["پزشکی","الطبية"], PARENTING:["والدگری","الأبوة"] };
+
 function breadcrumbHTML(info, lang) {
   const cat = info.cat || null;
   const home = lang === "en" ? "/" : "/" + lang + "/";
@@ -1195,7 +1197,11 @@ function breadcrumbHTML(info, lang) {
   }[lang];
   const name = info.name || info.pkg;
   const items = [{ n: L.home, u: home }];
-  if (cat) items.push({ n: catTitle(cat), u: home + "apps/" + cat });
+  if (cat) {
+    const native = CAT_I18N[cat] ? (lang === "fa" ? CAT_I18N[cat][0] : lang === "ar" ? CAT_I18N[cat][1] : catTitle(cat)) : catTitle(cat);
+    // category pages exist only under /apps (EN) — never link to a dead page
+    items.push({ n: native, u: lang === "en" ? home + "apps/" + cat : null });
+  }
   items.push({ n: name, u: null });
   const crumbs = items.map((it, i) =>
     it.u ? `<a href="${it.u}" style="text-decoration:none;color:var(--muted,#5c6b7f)">${esc(it.n)}</a>`
