@@ -174,7 +174,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -899,7 +899,7 @@ async function handleCategory(cat, env, ctx, lang) {
   const rows = r.results || [];
   if (!rows.length) return new Response("Not found", { status: 404 });
   const title = catLangTitle(cat, lang);
-  const apkB = lang === "en" ? "/apk/" : pre + "/apk/";
+  const apkB = lang === "en" ? "/apk/" : "/" + lang + "/apk/";
   const cards = rows.map(a => `<a class="card" href="${apkB}${esc(a.pkg)}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin:8px 0">
     ${a.icon ? `<img src="${esc(a.icon)}" alt="${esc(a.name || a.pkg)}" referrerpolicy="no-referrer" style="width:48px;height:48px;border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:48px;height:48px"></div>'}
     <div><b>${esc(a.name || a.pkg)}</b><div class="meta">${esc(a.pkg)}${a.version ? " · v" + esc(a.version) : ""}</div></div></a>`).join("");
