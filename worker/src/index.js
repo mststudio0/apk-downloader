@@ -174,7 +174,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -796,6 +796,7 @@ async function handleFaAppPage(pkg, env, ctx) {
     } catch { return new Response("Not found", { status: 404 }); }
   }
   const hasFile = !!(info.size || info.type);
+  const rel = await relatedHTML(env, info, "fa");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg);
@@ -830,7 +831,7 @@ ${breadcrumbHTML(info, "fa")}
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
-${renderInfoBox(info, "fa")}${renderRich(info, "fa")}
+${renderInfoBox(info, "fa")}${renderRich(info, "fa")}${rel}
 <p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
@@ -946,6 +947,7 @@ async function handleArAppPage(pkg, env, ctx) {
     } catch { return new Response("Not found", { status: 404 }); }
   }
   const hasFile = !!(info.size || info.type);
+  const rel = await relatedHTML(env, info, "ar");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg);
@@ -973,7 +975,7 @@ ${breadcrumbHTML(info, "ar")}
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
-${renderInfoBox(info, "ar")}${renderRich(info, "ar")}
+${renderInfoBox(info, "ar")}${renderRich(info, "ar")}${rel}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 <p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
 </main></body></html>`;
@@ -1242,6 +1244,28 @@ function breadcrumbHTML(info, lang) {
   return `<nav aria-label="breadcrumb" style="font-size:13px;margin:10px 0">${crumbs}</nav><script type="application/ld+json">${JSON.stringify(ld)}</script>`;
 }
 
+async function relatedHTML(env, info, lang) {
+  if (!env.DB || !info || !info.cat) return "";
+  try {
+    await ensureSchema(env);
+    const r = await env.DB.prepare(
+      "SELECT pkg, name, icon FROM apps WHERE cat = ?1 AND pkg <> ?2 AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 6"
+    ).bind(info.cat, info.pkg).all();
+    const rows = r.results || [];
+    if (rows.length < 2) return "";
+    const L = {
+      en: { t: "Similar apps", ph: "From the same category in our catalog" },
+      fa: { t: "جایگزین‌های مشابه", ph: "از همان دسته در کاتالوگ ما" },
+      ar: { t: "بدائل مشابهة", ph: "من نفس التصنيف في فهرسنا" },
+    }[lang];
+    const pre = lang === "en" ? "/apk/" : "/" + lang + "/apk/";
+    const cards = rows.map(a => `<a class="card" href="${pre}${esc(a.pkg)}" style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin:6px 0">
+      ${a.icon ? `<img src="${esc(a.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" style="width:44px;height:44px;border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:44px;height:44px"></div>'}
+      <b style="font-size:14px">${esc(a.name || a.pkg)}</b></a>`).join("");
+    return `<h2 style="font-size:17px;margin:24px 0 4px">${L.t}</h2><p class="meta" style="margin:0 0 8px">${L.ph}</p>${cards}`;
+  } catch { return ""; }
+}
+
 function renderInfoBox(info, lang) {
   if (!info) return "";
   const L = {
@@ -1324,6 +1348,7 @@ async function handleAppPage(pkg, env, ctx) {
     }
   }
   const hasFile = !!(info.size || info.type);
+  const rel = await relatedHTML(env, info, "en");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const html = `<!doctype html><html lang="en"><head>
@@ -1356,7 +1381,7 @@ ${breadcrumbHTML(info, "en")}
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
-${renderInfoBox(info, "en")}${renderRich(info, "en")}
+${renderInfoBox(info, "en")}${renderRich(info, "en")}${rel}
 <p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
