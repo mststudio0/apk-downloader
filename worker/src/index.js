@@ -81,6 +81,10 @@ export default {
     if (url.pathname === "/sitemap.xml") return handleSitemap(env);
     if (url.pathname === "/apps") return handleCategories(env, ctx);
     if (url.pathname.startsWith("/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/apps/".length)), env, ctx);
+    if (url.pathname === "/fa/apps") return handleCategories(env, ctx, "fa");
+    if (url.pathname.startsWith("/fa/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/fa/apps/".length)), env, ctx, "fa");
+    if (url.pathname === "/ar/apps") return handleCategories(env, ctx, "ar");
+    if (url.pathname.startsWith("/ar/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/ar/apps/".length)), env, ctx, "ar");
     if (url.pathname.startsWith("/fa/apk/")) return handleFaAppPage(decodeURIComponent(url.pathname.slice("/fa/apk/".length)), env, ctx);
     if (url.pathname.startsWith("/ar/apk/")) return handleArAppPage(decodeURIComponent(url.pathname.slice("/ar/apk/".length)), env, ctx);
     if (url.pathname === "/ar/" || url.pathname === "/ar") return handleArHome(url, env, ctx);
@@ -170,7 +174,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -837,7 +841,21 @@ const CAT_LABELS = { GAME: "Games", SOCIAL: "Social", COMMUNICATION: "Communicat
 
 function catTitle(cat) { return CAT_LABELS[cat] || cat.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase()); }
 
-async function handleCategories(env, ctx) {
+function catLangTitle(cat, lang) {
+  if (lang === "fa") return CAT_I18N[cat] ? CAT_I18N[cat][0] : catTitle(cat);
+  if (lang === "ar") return CAT_I18N[cat] ? CAT_I18N[cat][1] : catTitle(cat);
+  return catTitle(cat);
+}
+
+async function handleCategories(env, ctx, lang) {
+  lang = lang || "en";
+  const home = lang === "en" ? "/" : "/" + lang + "/";
+  const pre = lang === "en" ? "/apps" : "/" + lang + "/apps";
+  const L = {
+    en: { title: "App Categories", back: "← APKHA", empty: "Categories are being built — come back soon.", apps: "apps", desc: "Browse APKHA apps by category: games, social, communication, finance, tools and more — direct downloads, no VPN.", dir: "ltr" },
+    fa: { title: "دسته‌بندی برنامه‌ها", back: "← صفحه اصلی", empty: "دسته‌ها در حال ساخته‌شدن هستند — به‌زودی برگردید.", apps: "اپ", desc: "مرور اپلیکیشن‌های APKHA بر اساس دسته: بازی، شبکه‌های اجتماعی، ارتباطات، مالی، ابزار و بیشتر — دانلود مستقیم بدون فیلترشکن.", dir: "rtl" },
+    ar: { title: "تصنيفات التطبيقات", back: "← الصفحة الرئيسية", empty: "التصنيفات قيد الإنشاء — عُد قريباً.", apps: "تطبيق", desc: "تصفح تطبيقات APKHA حسب التصنيف: ألعاب، تواصل، مالية، أدوات وأكثر — تحميل مباشر دون VPN.", dir: "rtl" },
+  }[lang];
   let cats = [];
   if (env.DB) {
     try {
@@ -846,49 +864,62 @@ async function handleCategories(env, ctx) {
       cats = r.results || [];
     } catch {}
   }
-  const items = cats.map(c => `<a class="card" href="/apps/${esc(c.cat)}" style="display:block;padding:14px 16px;margin:8px 0">
-    <b>${esc(catTitle(c.cat))}</b> <span class="meta">· ${c.n} apps</span></a>`).join("") || '<p class="meta">Categories are being built — come back soon.</p>';
-  const html = `<!doctype html><html lang="en"><head>
+  const items = cats.map(c => `<a class="card" href="${pre}/${esc(c.cat)}" style="display:block;padding:14px 16px;margin:8px 0">
+    <b>${esc(catLangTitle(c.cat, lang))}</b> <span class="meta">· ${c.n} ${L.apps}</span></a>`).join("") || `<p class="meta">${L.empty}</p>`;
+  const html = `<!doctype html><html lang="${lang}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>App Categories — APKHA | Free Android APK Downloads</title>
-<meta name="description" content="Browse APKHA apps by category: games, social, communication, finance, tools and more — direct downloads, no VPN.">
-<link rel="canonical" href="https://apkha.ir/apps">
+<title>${L.title} — APKHA</title>
+<meta name="description" content="${L.desc}">
+<link rel="canonical" href="https://apkha.ir${pre}">
+${lang === "en" ? '<link rel="alternate" hreflang="en" href="https://apkha.ir/apps">\n<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apps">\n<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/apps">\n<link rel="alternate" hreflang="x-default" href="https://apkha.ir/apps">' : ""}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 </head><body><main class="container">
-<a href="/" style="text-decoration:none;color:inherit">← APKHA</a>
-<h1>Browse by Category</h1>
+<a href="${home}" style="text-decoration:none;color:inherit">${L.back}</a>
+<h1>${L.title}</h1>
 ${items}
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
-async function handleCategory(cat, env, ctx) {
+async function handleCategory(cat, env, ctx, lang) {
+  lang = lang || "en";
+  const home = lang === "en" ? "/" : "/" + lang + "/";
+  const pre = lang === "en" ? "/apps" : "/" + lang + "/apps";
+  const L = {
+    en: { best: (t) => "Best " + t + " Apps", back: "← Categories", meta: "Free · Direct downloads · No VPN needed", dir: "ltr" },
+    fa: { best: (t) => "بهترین اپ‌های " + t + " برای اندروید", back: "← دسته‌ها", meta: "رایگان · دانلود مستقیم · بدون فیلترشکن", dir: "rtl" },
+    ar: { best: (t) => "أفضل تطبيقات " + t + " للأندرويد", back: "← التصنيفات", meta: "مجاني · تحميل مباشر · بدون VPN", dir: "rtl" },
+  }[lang];
   if (!env.DB) return new Response("Not found", { status: 404 });
   await ensureSchema(env);
   const r = await env.DB.prepare("SELECT pkg, name, version, icon, size, type FROM apps WHERE cat = ?1 ORDER BY updated_at DESC LIMIT 60").bind(cat).all();
   const rows = r.results || [];
   if (!rows.length) return new Response("Not found", { status: 404 });
-  const title = catTitle(cat);
-  const cards = rows.map(a => `<a class="card" href="/apk/${esc(a.pkg)}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin:8px 0">
+  const title = catLangTitle(cat, lang);
+  const apkB = lang === "en" ? "/apk/" : pre + "/apk/";
+  const cards = rows.map(a => `<a class="card" href="${apkB}${esc(a.pkg)}" style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin:8px 0">
     ${a.icon ? `<img src="${esc(a.icon)}" alt="${esc(a.name || a.pkg)}" referrerpolicy="no-referrer" style="width:48px;height:48px;border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:48px;height:48px"></div>'}
     <div><b>${esc(a.name || a.pkg)}</b><div class="meta">${esc(a.pkg)}${a.version ? " · v" + esc(a.version) : ""}</div></div></a>`).join("");
-  const html = `<!doctype html><html lang="en"><head>
+  const can = "https://apkha.ir" + pre + "/" + esc(cat);
+  const hreflang = lang === "en" ? '<link rel="alternate" hreflang="en" href="https://apkha.ir/apps/' + esc(cat) + '">\n<link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apps/' + esc(cat) + '">\n<link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/apps/' + esc(cat) + '">\n<link rel="alternate" hreflang="x-default" href="https://apkha.ir/apps/' + esc(cat) + '">' : "";
+  const html = `<!doctype html><html lang="${lang}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Best ${esc(title)} Apps for Android — Free APK Downloads | apkha.ir</title>
-<meta name="description" content="Download the best ${esc(title.toLowerCase())} APKs for Android — free, direct downloads from apkha.ir, no VPN needed.">
-<link rel="canonical" href="https://apkha.ir/apps/${esc(cat)}">
+<title>${L.best(title)} — Free APK Downloads | apkha.ir</title>
+<meta name="description" content="${L.best(title)} — apkha.ir">
+<link rel="canonical" href="${can}">
+${hreflang}
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"Best ${esc(title)} Apps","itemListElement":[${rows.map((a, i) => `{"@type":"ListItem","position":${i + 1},"name":"${esc(a.name || a.pkg)}","url":"https://apkha.ir/apk/${esc(a.pkg)}"}`).join(",")}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","name":"${L.best(title)}","itemListElement":[${rows.map((a, i) => `{"@type":"ListItem","position":${i + 1},"name":"${esc(a.name || a.pkg)}","url":"https://apkha.ir${apkB}${esc(a.pkg)}"}`).join(",")}]}</script>
 </head><body><main class="container">
-<a href="/apps" style="text-decoration:none;color:inherit">← Categories</a>
-<h1>Best ${esc(title)} Apps</h1>
-<p class="meta">Free · Direct downloads · No VPN needed</p>
+<a href="${pre}" style="text-decoration:none;color:inherit">${L.back}</a>
+<h1>${L.best(title)}</h1>
+<p class="meta">${L.meta}</p>
 ${cards}
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
@@ -1200,7 +1231,7 @@ function breadcrumbHTML(info, lang) {
   if (cat) {
     const native = CAT_I18N[cat] ? (lang === "fa" ? CAT_I18N[cat][0] : lang === "ar" ? CAT_I18N[cat][1] : catTitle(cat)) : catTitle(cat);
     // category pages exist only under /apps (EN) — never link to a dead page
-    items.push({ n: native, u: lang === "en" ? home + "apps/" + cat : null });
+    items.push({ n: native, u: home + (lang === "en" ? "apps/" : lang + "/apps/") + cat });
   }
   items.push({ n: name, u: null });
   const crumbs = items.map((it, i) =>
@@ -1358,6 +1389,19 @@ const GUIDE_LINKS = {
   fa: [["/guides/download-apk-without-vpn.html","دانلود APK بدون فیلترشکن"], ["/guides/xapk-fa.html","فایل XAPK چیست؟"]],
   ar: [["/guides/download-apk-without-vpn-ar.html","تحميل APK بدون VPN"], ["/guides/xapk-ar.html","ما هو ملف XAPK؟"]],
 };
+const POPULAR = ["com.whatsapp", "com.instagram.android", "org.telegram.messenger", "com.openai.chatgpt", "com.google.android.youtube", "com.netflix.mediaclient", "com.snapchat.android", "com.duolingo"];
+
+function popularChips(lang, rows) {
+  const L = {
+    en: { t: "Popular searches", ph: "Try one of these" },
+    fa: { t: "جستجوهای پرطرفدار", ph: "یکی از این‌ها را امتحان کنید" },
+    ar: { t: "الأكثر بحثاً", ph: "جرّب أحد هذه" },
+  }[lang];
+  if (!rows || !rows.length) return "";
+  const chips = rows.map(a => `<a class="card" href="${lang === "en" ? "/apk/" : "/" + lang + "/apk/"}${esc(a.pkg)}" style="display:inline-block;padding:6px 12px;margin:4px 4px 0 0;border-radius:999px;font-size:13px">${esc(a.name || a.pkg)}</a>`).join("");
+  return `<h2 style="font-size:16px;margin:20px 0 8px">${L.t}</h2><p class="meta" style="margin:0 0 6px">${L.ph}</p><div>${chips}</div>`;
+}
+
 async function renderHomeShared(lang, env, ctx) {
   const L = HOME_LABELS[lang], prefix = lang === "en" ? "" : "/" + lang;
   await ensureSchema(env);
@@ -1416,6 +1460,7 @@ async function renderHomeShared(lang, env, ctx) {
   </form>
   <div id="result" class="result" hidden aria-live="polite"></div>
 </section>
+${popularChips(lang, apps)}
 <h2>${L.newest}</h2>
 <div class="store-grid" dir="${L.dir}">${strip(apps) || `<p class="meta">${L.empty}</p>`}</div>
 ${games.length ? `<h2>${L.games}</h2>
