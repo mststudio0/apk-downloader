@@ -170,7 +170,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1128,7 +1128,7 @@ function summarize(text, lang) {
 const GROQ_DAILY_CAP = 48;
 const GROQ_MODEL = "openai/gpt-oss-120b";
 
-async function groqStory(info) {
+async function groqStory(env, info) {
   const prompt =
     "You are the SEO copywriter for APKHA (apkha.ir), a trilingual APK download store for users in Iran. " +
     "App data: name=" + info.name + "; package=" + info.pkg + "; category=" + (info.cat || "unknown") +
@@ -1170,7 +1170,7 @@ async function aiContent(env, ctx, limit) {
     let done = 0;
     for (const row of r.results || []) {
       try {
-        const story = await groqStory(row);
+        const story = await groqStory(env, row);
         await env.DB.prepare("UPDATE apps SET story = ?1 WHERE pkg = ?2").bind(story, row.pkg).run();
         done++;
       } catch (e) {
