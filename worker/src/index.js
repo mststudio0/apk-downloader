@@ -170,7 +170,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -821,6 +821,7 @@ async function handleFaAppPage(pkg, env, ctx) {
 <a href="/fa/" style="text-decoration:none;color:inherit">← APKHA</a>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
+${breadcrumbHTML(info, "fa")}
   <div><h1 style="font-size:20px;margin:0">دانلود ${name} برای اندروید</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
@@ -936,6 +937,7 @@ async function handleArAppPage(pkg, env, ctx) {
 <a href="/ar/" style="text-decoration:none;color:inherit">← APKHA</a>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
+${breadcrumbHTML(info, "ar")}
   <div><h1 style="font-size:20px;margin:0">تحميل ${name} للأندرويد</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
@@ -1183,6 +1185,26 @@ async function aiContent(env, ctx, limit) {
   } catch {}
 }
 
+function breadcrumbHTML(info, lang) {
+  const cat = info.cat || null;
+  const home = lang === "en" ? "/" : "/" + lang + "/";
+  const L = {
+    en: { home: "Home", gp: "Google Play" },
+    fa: { home: "صفحه اصلی", gp: "گوگل پلی" },
+    ar: { home: "الرئيسية", gp: "جوجل بلاي" },
+  }[lang];
+  const name = info.name || info.pkg;
+  const items = [{ n: L.home, u: home }];
+  if (cat) items.push({ n: catTitle(cat), u: home + "apps/" + cat });
+  items.push({ n: name, u: null });
+  const crumbs = items.map((it, i) =>
+    it.u ? `<a href="${it.u}" style="text-decoration:none;color:var(--muted,#5c6b7f)">${esc(it.n)}</a>`
+         : `<span style="color:var(--fg)">${esc(it.n)}</span>`
+  ).join(`<span style="margin:0 6px;color:var(--muted,#5c6b7f)">›</span>`);
+  const ld = {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":items.map((it,i)=>({"@type":"ListItem","position":i+1,"name":it.n,...(it.u?{"item":"https://apkha.ir"+it.u}:{})}))};
+  return `<nav aria-label="breadcrumb" style="font-size:13px;margin:10px 0">${crumbs}</nav><script type="application/ld+json">${JSON.stringify(ld)}</script>`;
+}
+
 function renderInfoBox(info, lang) {
   if (!info) return "";
   const L = {
@@ -1292,6 +1314,7 @@ async function handleAppPage(pkg, env, ctx) {
 <a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
+${breadcrumbHTML(info, "en")}
   <div><h1 style="font-size:20px;margin:0">${esc(info.name || pkg)}</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
