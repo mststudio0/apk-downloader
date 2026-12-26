@@ -180,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -790,7 +790,7 @@ async function handleFaAppPage(pkg, env, ctx) {
     info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
     ctx.waitUntil((async () => {
       try {
-        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
+        if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
         const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
       } catch {}
     })());
@@ -941,7 +941,7 @@ async function handleArAppPage(pkg, env, ctx) {
     info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
     ctx.waitUntil((async () => {
       try {
-        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
+        if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
         const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
       } catch {}
     })());
@@ -1383,7 +1383,7 @@ async function handleAppPage(pkg, env, ctx) {
       var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
       ctx.waitUntil((async () => {
       try {
-        if (!r.full) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
+        if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
         const live = await getPureCached(env, ctx, pkg); await upsertApp(env, { pkg, ...live });
       } catch {}
     })());
