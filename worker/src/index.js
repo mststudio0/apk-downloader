@@ -174,7 +174,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1231,7 +1231,7 @@ function breadcrumbHTML(info, lang) {
   if (cat) {
     const native = CAT_I18N[cat] ? (lang === "fa" ? CAT_I18N[cat][0] : lang === "ar" ? CAT_I18N[cat][1] : catTitle(cat)) : catTitle(cat);
     // category pages exist only under /apps (EN) — never link to a dead page
-    items.push({ n: native, u: home + (lang === "en" ? "apps/" : lang + "/apps/") + cat });
+    items.push({ n: native, u: (lang === "en" ? "/apps/" : home + "apps/") + cat });
   }
   items.push({ n: name, u: null });
   const crumbs = items.map((it, i) =>
