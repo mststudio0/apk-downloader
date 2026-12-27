@@ -99,4 +99,6 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;col
 .store-card:hover { transform:translateY(-2px); box-shadow:0 8px 22px rgba(20,40,80,.10); }
 .store-card { transition:transform .15s ease, box-shadow .15s ease; }
 .sticky-top { position:sticky; top:0; z-index:40; background:var(--card,#fff); padding:10px 0;
-  box-shadow:0 2px 12px rgba(20,40,80,.07); }
+  box-shadow:0 2px 12px rgba(20,40,80,.07);
+  margin-inline:calc(50% - 50vw); width:100vw; box-sizing:border-box;
+  padding-inline:max(16px, calc(50vw - 50%)); }
