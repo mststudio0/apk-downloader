@@ -180,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1016,7 +1016,7 @@ async function handleSitemap(env) {
   if (env.DB) {
     try {
       await ensureSchema(env);
-      const r = await env.DB.prepare("SELECT pkg, updated_at FROM apps ORDER BY updated_at DESC LIMIT 500").all();
+      const r = await env.DB.prepare("SELECT pkg, updated_at FROM apps WHERE size IS NOT NULL ORDER BY updated_at DESC LIMIT 500").all();
       rows = r.results || [];
     } catch {}
   }
