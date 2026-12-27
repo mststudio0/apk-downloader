@@ -1460,12 +1460,14 @@ async function aiContent(env, ctx, limit) {
     // top-up: apps stored with a missing language get ONLY that language later
     if (calls < (limit || 2)) {
       try {
-        const r2 = await env.DB.prepare("SELECT pkg, name, cat, version, size, desc, full, story FROM apps WHERE story IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
+        const r2 = await env.DB.prepare("SELECT pkg, name, cat, version, size, desc, full, story FROM apps WHERE story IS NOT NULL ORDER BY updated_at DESC LIMIT 24").all();
         for (const row of r2.results || []) {
           if (calls >= (limit || 2)) break;
           let s = null;
           try { s = JSON.parse(row.story); } catch { continue; }
-          const missing = ["en", "fa", "ar"].find(l => !s[l]);
+          // 143: زبانِ موجود ولی قدیمی (بدون کلیدواژه latest-version) = نیازمند بازسازی
+          const STALE_RE = { en: /latest version/i, fa: /آخرین نسخه|ورژن/, ar: /أحدث إصدار|آخر نسخة/ };
+          const missing = ["en", "fa", "ar"].find(l => !s[l] || !STALE_RE[l].test(s[l]));
           if (!missing) continue;
           try {
             const one = await groqStory(env, row, missing);
