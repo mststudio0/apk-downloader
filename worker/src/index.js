@@ -190,7 +190,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -840,7 +840,7 @@ async function handleFaAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head><body><main class="container" dir="rtl">
-<div class="sticky-top"><a href="/fa/" style="text-decoration:none;color:inherit">← APKHA</a></div>
+<div class="sticky-top" style="display:flex;justify-content:space-between;align-items:center"><a href="/fa/" style="text-decoration:none;color:inherit">← APKHA</a>${menuHTML("fa")}</div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "fa")}
@@ -849,7 +849,7 @@ ${breadcrumbHTML(info, "fa")}
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
 ${renderInfoBox(info, "fa")}${renderRich(info, "fa")}${guideHTML(info, "fa")}${rel}
-<p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
+${await footerHTML(env, "fa")}<p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
@@ -984,7 +984,7 @@ async function handleArAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head><body><main class="container" dir="rtl">
-<div class="sticky-top"><a href="/ar/" style="text-decoration:none;color:inherit">← APKHA</a></div>
+<div class="sticky-top" style="display:flex;justify-content:space-between;align-items:center"><a href="/ar/" style="text-decoration:none;color:inherit">← APKHA</a>${menuHTML("ar")}</div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "ar")}
@@ -994,7 +994,7 @@ ${breadcrumbHTML(info, "ar")}
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
 ${renderInfoBox(info, "ar")}${renderRich(info, "ar")}${guideHTML(info, "ar")}${rel}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
-<p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
+${await footerHTML(env, "ar")}<p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
@@ -1191,6 +1191,51 @@ const GROQ_MODEL = "openai/gpt-oss-120b";
 
 
 // ===== 138: مقاله روزانه سه‌زبانه (۱ درخواست Groq در روز؛ ساعت ۵ UTC) =====
+
+// ===== 140: منوی همبرگری (بدون JS — سئو تمیز) + فوتر لینک‌دار با آخرین مقاله‌ها =====
+const MENU_ITEMS = {
+  en: [["/", "Home"], ["/apps", "Categories"], ["/guides/apps", "App guides"], ["/guides/en.html", "Guides"], ["/faq-en.html", "FAQ"], ["/privacy.html", "Privacy"], ["/dmca.html", "DMCA"]],
+  fa: [["/fa/", "\u062e\u0627\u0646\u0647"], ["/fa/apps", "\u062f\u0633\u062a\u0647\u200c\u0647\u0627"], ["/fa/guides/apps", "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0627\u067e\u200c\u0647\u0627\u06cc \u0645\u0639\u0631\u0648\u0641"], ["/guides/fa.html", "\u0631\u0627\u0647\u0646\u0645\u0627\u0647\u0627"], ["/faq.html", "\u0633\u0648\u0627\u0644\u0627\u062a \u0645\u062a\u062f\u0627\u0648\u0644"], ["/fa/privacy.html", "\u062d\u0631\u06cc\u0645 \u062e\u0635\u0648\u0635\u06cc"], ["/fa/dmca.html", "DMCA"]],
+  ar: [["/ar/", "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629"], ["/ar/apps", "\u0627\u0644\u062a\u0635\u0646\u064a\u0641\u0627\u062a"], ["/ar/guides/apps", "\u0623\u062f\u0644\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a"], ["/guides/ar.html", "\u0627\u0644\u0623\u062f\u0644\u0629"], ["/ar/faq.html", "\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0634\u0627\u0626\u0639\u0629"], ["/ar/privacy.html", "\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629"], ["/ar/dmca.html", "DMCA"]]
+};
+function menuHTML(lang) {
+  const items = MENU_ITEMS[lang].map(([h, t]) => `<a href="${h}" style="padding:9px 14px;text-decoration:none;color:inherit;border-bottom:1px solid var(--line,#e3e8ee);display:block">${t}</a>`).join("");
+  const label = { en: "Menu", fa: "\u0645\u0646\u0648", ar: "\u0627\u0644\u0642\u0627\u0626\u0645\u0629" }[lang];
+  return `<details class="burger" style="position:relative"><summary aria-label="${label}" style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:36px;height:34px;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;box-shadow:0 2px 8px rgba(20,40,80,.06);font-size:1.05rem">\u2261</summary><nav style="position:absolute;inset-inline-end:0;top:100%;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;min-width:200px;box-shadow:0 10px 26px rgba(20,40,80,.14);z-index:60;display:flex;flex-direction:column">${items}</nav></details>`;
+}
+let _foot = { t: 0, data: null };
+async function latestArticles(env, lang, n) {
+  const now = Date.now();
+  if (_foot.data && now - _foot.t < 60000) return _foot.data.slice(0, n);
+  try {
+    await ensureSchema(env);
+    const r = await env.DB.prepare("SELECT pkg, body FROM articles ORDER BY created_at DESC LIMIT 6").all();
+    const out = (r.results || []).map(x => { try { const b = JSON.parse(x.body); return { pkg: x.pkg, t: (b[lang] && b[lang].t) || null }; } catch { return null; } }).filter(Boolean);
+    _foot = { t: now, data: out };
+    return out.slice(0, n);
+  } catch { return []; }
+}
+async function footerHTML(env, lang) {
+  const M = MENU_ITEMS[lang];
+  const arts = await latestArticles(env, lang, 3);
+  const guides = M.filter(([h]) => h.includes("guides") || h.includes("faq") || h.includes("privacy") || h.includes("dmca")).map(([h, t]) => `<a href="${h}" style="display:block;padding:3px 0;color:var(--accent);text-decoration:none">${t}</a>`).join("");
+  const artsHtml = arts.length ? arts.map(a => `<a href="${lang === "en" ? "/guides/apps/" : "/" + lang + "/guides/apps/"}${a.pkg}" style="display:block;padding:3px 0;color:var(--accent);text-decoration:none">${esc(a.t)}</a>`).join("")
+    : "";
+  const artTitle = { en: "Latest app guides", fa: "\u0622\u062e\u0631\u06cc\u0646 \u0631\u0627\u0647\u0646\u0645\u0627\u0647\u0627\u06cc \u0627\u067e\u200c\u0647\u0627", ar: "\u0623\u062d\u062f\u062b \u0623\u062f\u0644\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a" }[lang];
+  const catTitle = { en: "Popular categories", fa: "\u062f\u0633\u062a\u0647\u200c\u0647\u0627\u06cc \u0645\u0637\u0631\u062d", ar: "\u0623\u0634\u0647\u0631 \u0627\u0644\u062a\u0635\u0646\u064a\u0641\u0627\u062a" }[lang];
+  const guideTitle = { en: "Guides & info", fa: "\u0631\u0627\u0647\u0646\u0645\u0627\u0647\u0627 \u0648 \u0627\u0637\u0644\u0627\u0639\u0627\u062a", ar: "\u0627\u0644\u0623\u062f\u0644\u0629 \u0648\u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062a" }[lang];
+  const brand = { en: "APKHA \u2014 free APK downloads, no VPN, no Google account.", fa: "APKHA \u2014 \u062f\u0627\u0646\u0644\u0648\u062f \u0645\u0633\u062a\u0642\u06cc\u0645 \u0627\u067e\u200c\u0647\u0627\u06cc \u0627\u0646\u062f\u0631\u0648\u06cc\u062f \u0628\u062f\u0648\u0646 \u0641\u06cc\u0644\u062a\u0631\u0634\u06a9\u0646 \u0648 \u0628\u062f\u0648\u0646 \u062d\u0633\u0627\u0628 \u06af\u0648\u06af\u0644.", ar: "APKHA \u2014 \u062a\u062d\u0645\u064a\u0644 \u0645\u0628\u0627\u0634\u0631 \u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0623\u0646\u062f\u0631\u0648\u064a\u062f \u062f\u0648\u0646 VPN \u0623\u0648 \u062d\u0633\u0627\u0628 \u062c\u0648\u062c\u0644." }[lang];
+  const catLinks = [["SOCIAL", "Social"], ["COMMUNICATION", "Communication"], ["TOOLS", "Tools"], ["FINANCE", "Finance"], ["PRODUCTIVITY", "Productivity"], ["GAME", "Games"]]
+    .map(([c]) => { const href = (lang === "en" ? "/apps/" : (lang === "fa" ? "/fa/apps/" : "/ar/apps/")) + c; return `<a href="${href}" style="display:block;padding:3px 0;color:var(--accent);text-decoration:none">${catLangTitle(c, lang)}</a>`; }).join("");
+  return `<footer style="margin-top:36px;padding-top:18px;border-top:1px solid var(--line,#e3e8ee)">
+<div style="display:flex;flex-wrap:wrap;gap:26px;justify-content:space-between">
+<div style="min-width:150px"><b style="font-size:14px">${catTitle}</b><div class="meta" style="margin-top:6px">${catLinks}</div></div>
+<div style="min-width:150px"><b style="font-size:14px">${guideTitle}</b><div class="meta" style="margin-top:6px">${guides}</div></div>
+${artsHtml ? `<div style="min-width:150px"><b style="font-size:14px">${artTitle}</b><div class="meta" style="margin-top:6px">${artsHtml}</div></div>` : ""}
+</div>
+<p class="meta" style="margin-top:14px">${brand}</p></footer>`;
+}
+
 const A_LANGS = {
   en: { home: "/", pre: "/guides/apps", title: (n) => "How to use " + n + " — full guide", list: "App guides", crumb: "Guides", pick: (o) => o.en },
   fa: { home: "/fa/", pre: "/fa/guides/apps", title: (n) => "راهنمای استفاده از " + n, list: "راهنمای اپ‌های معروف", crumb: "راهنماها", pick: (o) => o.fa },
@@ -1282,7 +1327,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"${title}","inLanguage":"${lang}","image":"${img}","publisher":{"@type":"Organization","name":"APKHA"}}</script>
 <link rel="stylesheet" href="/assets/style.css"></head>
 <body><main class="container">
-<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${langSwitch(url, lang)}</nav></header>
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${menuHTML(lang)}${langSwitch(url, lang)}</nav></header>
 <nav class="meta" style="margin:14px 0 0"><a href="${home}">${{ en: "Home", fa: "\u0635\u0641\u062d\u0647 \u0627\u0635\u0644\u06cc", ar: "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629" }[lang]}</a> &rsaquo; <a href="${crumbGuides}">${labelGuides}</a> &rsaquo; <a href="${L.pre}">${listLabel}</a></nav>
 <article class="guide" style="margin-top:14px">
 <h1 style="font-size:20px;line-height:1.6;margin:0 0 12px">${title}</h1>
@@ -1335,7 +1380,7 @@ async function handleArticleList(env, ctx, lang) {
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/style.css"></head>
 <body><main class="container">
-<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a></header>
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${menuHTML(lang)}</nav></header>
 <p class="meta" style="margin-top:14px"><a href="${home}">${{ en: "Home", fa: "\u0635\u0641\u062d\u0647 \u0627\u0635\u0644\u06cc", ar: "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629" }[lang]}</a> &rsaquo; <a href="${crumbGuides}">${L.crumb}</a> &rsaquo; ${L.list}</p>
 <h1 style="font-size:22px;margin:8px 0 4px">${L.list}</h1>
 <p class="meta">${intro}</p>
@@ -1638,7 +1683,7 @@ async function handleAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${esc(info.name || pkg)}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${esc(info.version || "")}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
-<div class="sticky-top"><a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a></div>
+<div class="sticky-top" style="display:flex;justify-content:space-between;align-items:center"><a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a>${menuHTML("en")}</div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "en")}
@@ -1647,7 +1692,7 @@ ${breadcrumbHTML(info, "en")}
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
 ${renderInfoBox(info, "en")}${renderRich(info, "en")}${guideHTML(info, "en")}${rel}
-<p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
+${await footerHTML(env, "en")}<p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
@@ -1708,7 +1753,8 @@ async function renderHomeShared(lang, env, ctx) {
     ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
     <b>${esc(x.name || x.pkg)}</b><small class="meta">${x.cat ? esc(catLangTitle(x.cat, lang)) : esc(x.pkg)}</small></a>`;
   const strip = (list) => list.map(card).join("");
-  const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
+    const artsSpan = (await latestArticles(env, lang, 3)).map(a => `<a href="${lang==="en"?"/guides/apps/":"/"+lang+"/guides/apps/"}${a.pkg}" style="color:var(--accent);text-decoration:none">${esc(a.t)}</a>`).join(" · ") || `<span>${lang==="en"?"soon":lang==="fa"?"به‌زودی":"قريباً"}</span>`;
+const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>apkha — ${lang==="en"?"Free APK & XAPK Downloads for Android, No VPN Needed":lang==="fa"?"دانلود رایگان APK و XAPK برای اندروید — بدون فیلترشکن":"تحميل مجاني لملفات APK و XAPK — بدون VPN"}</title>
@@ -1729,6 +1775,7 @@ async function renderHomeShared(lang, env, ctx) {
 <header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
+    ${menuHTML(lang)}
     <a href="${lang==="en"?"/search":"/search?lang="+lang}" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
     <details style="position:relative">
       <summary style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 10px;font-size:1.05rem;box-shadow:0 2px 8px rgba(20,40,80,.06)">🌐<b style="font-size:.85rem;color:var(--fg,#1c2733)">${lang.toUpperCase()}</b><span style="font-size:.7rem;color:var(--muted,#5c6b7f)">▾</span></summary>
@@ -1766,7 +1813,8 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
   <a href="${lang==="en"?"/guides/en.html":lang==="fa"?"/guides/fa.html":"/guides/ar.html"}">${lang==="en"?"Guides":lang==="fa"?"راهنماها":"الأدلة"}</a>
   <a href="${lang==="en"?"/dmca.html":"/"+lang+"/dmca.html"}">DMCA</a>
   <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":"حریم خصوصی"}</a>
-  <span id="yr"></span>
+</footer>
+<footer class="meta" style="margin:0 0 20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center" id="latarts"><span>${lang==="en"?"Latest app guides:":lang==="fa"?"آخرین راهنماهای اپ‌ها:":"أحدث الأدلة:"}</span>${artsSpan}</footer><footer style="display:none"><span id="yr"></span>
 </footer>
 <script src="/assets/app.js?v=118" defer></script>
 </main></body></html>`;
