@@ -3,7 +3,7 @@
    Strategy:
    - static assets (logo, css, js, icons): cache-first
    - pages & API: network-only (always fresh) */
-const CACHE = "apkha-static-v3";
+const CACHE = "apkha-static-v4";
 const ASSETS = [
   "/assets/logo.svg",
   "/assets/favicon.svg",
