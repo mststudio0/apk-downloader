@@ -1327,7 +1327,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"${title}","inLanguage":"${lang}","image":"${img}","publisher":{"@type":"Organization","name":"APKHA"}}</script>
 <link rel="stylesheet" href="/assets/style.css"></head>
 <body><main class="container">
-<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${menuHTML(lang)}${langSwitch(url, lang)}</nav></header>
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${langSwitch(url, lang)}${menuHTML(lang)}</nav></header>
 <nav class="meta" style="margin:14px 0 0"><a href="${home}">${{ en: "Home", fa: "\u0635\u0641\u062d\u0647 \u0627\u0635\u0644\u06cc", ar: "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629" }[lang]}</a> &rsaquo; <a href="${crumbGuides}">${labelGuides}</a> &rsaquo; <a href="${L.pre}">${listLabel}</a></nav>
 <article class="guide" style="margin-top:14px">
 <h1 style="font-size:20px;line-height:1.6;margin:0 0 12px">${title}</h1>
@@ -1336,7 +1336,7 @@ ${secs}
 <p class="g-more"><a href="${{ en: "/apk/", fa: "/fa/apk/", ar: "/ar/apk/" }[lang]}${pkg}">${{ en: "Download " , fa: "\u0628\u0631\u0648 \u0628\u0647 \u062f\u0627\u0646\u0644\u0648\u062f ", ar: "\u0627\u0644\u062a\u0646\u0632\u064a\u0644 " }[lang]}${pkgNameOr(pkg)} \u2190</a></p>
 </article>
 <p class="meta">APKHA</p>
-</main></body></html>`;
+</main><script src="/assets/app.js?v=119" defer></script></body></html>`;
 }
 function pkgNameOr(pkg) { return esc(pkg); }
 function langSwitch(url, lang) {
@@ -1385,7 +1385,7 @@ async function handleArticleList(env, ctx, lang) {
 <h1 style="font-size:22px;margin:8px 0 4px">${L.list}</h1>
 <p class="meta">${intro}</p>
 ${items || `<p class="meta">${empty}</p>`}
-</main></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+</main><script src="/assets/app.js?v=119" defer></script></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
 async function groqStory(env, info, onlyLang) {
@@ -1775,9 +1775,8 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
-    ${menuHTML(lang)}
     <a href="${lang==="en"?"/search":"/search?lang="+lang}" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
-    <details style="position:relative">
+    <details class="langsw" style="position:relative">
       <summary style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 10px;font-size:1.05rem;box-shadow:0 2px 8px rgba(20,40,80,.06)">🌐<b style="font-size:.85rem;color:var(--fg,#1c2733)">${lang.toUpperCase()}</b><span style="font-size:.7rem;color:var(--muted,#5c6b7f)">▾</span></summary>
       <div style="position:absolute;inset-inline-end:0;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;padding:6px 0;min-width:110px;box-shadow:0 6px 18px rgba(20,40,80,.12);z-index:10;display:flex;flex-direction:column">
         <a href="/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">English</a>
@@ -1785,6 +1784,7 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
         <a href="/ar/" style="padding:6px 14px;text-decoration:none;color:var(--fg,#1c2733)">العربية</a>
       </div>
     </details>
+    ${menuHTML(lang)}
   </nav>
 </header>
 <section class="hero">
@@ -1816,7 +1816,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
 </footer>
 <footer class="meta" style="margin:0 0 20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center" id="latarts"><span>${lang==="en"?"Latest app guides:":lang==="fa"?"آخرین راهنماهای اپ‌ها:":"أحدث الأدلة:"}</span>${artsSpan}</footer><footer style="display:none"><span id="yr"></span>
 </footer>
-<script src="/assets/app.js?v=118" defer></script>
+<script src="/assets/app.js?v=119" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=60" } });
