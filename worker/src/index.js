@@ -1702,19 +1702,19 @@ ${await footerHTML(env, "en")}<p class="meta">Free · Official file · Direct do
 
 /* ---------- unified trilingual home (one template, three languages) ---------- */
 const HOME_LABELS = {
-  en: { html:"en", dir:"ltr", tag:"Download Android Apps — <span style=\"color:#2563eb\">No VPN Needed</span>",
+  en: { html:"en", dir:"ltr", tag:"Free APK Downloader — <span style=\"color:#2563eb\">No VPN Needed</span>",
         sub:"Paste a Google Play link or package name — the file downloads right here.",
         btn:"Get Download Link", newest:"🆕 Latest apps", games:"🎮 New games", discover:"🔥 Discover apps",
         guides:"📚 Guides", guidesSub:"Step-by-step tutorials — download & install without a VPN",
         empty:"Catalog is warming up… refresh in a minute.",
         faLink:"فارسی", arLink:"عربي", home:"/" },
-  fa: { html:"fa", dir:"rtl", tag:"دانلود اپلیکیشن اندروید — <span style=\"color:#2563eb\">بدون فیلترشکن</span>",
+  fa: { html:"fa", dir:"rtl", tag:"دانلودر APK (APK Downloader) — <span style=\"color:#2563eb\">بدون فیلترشکن</span>",
         sub:"لینک گوگل پلی یا نام پکیج را بچسبانید — فایل همین‌جا آماده می‌شود.",
         btn:"دریافت لینک دانلود", newest:"🆕 جدیدترین اپلیکیشن‌ها", games:"🎮 بازی‌های جدید", discover:"🔥 کشف کنید",
         guides:"📚 راهنماها", guidesSub:"آموزش قدم‌به‌قدم دانلود و نصب بدون فیلترشکن",
         empty:"کاتالوگ در حال گرم شدن است… یک دقیقه دیگر رفرش کنید.",
         faLink:"English", arLink:"عربي", home:"/fa/" },
-  ar: { html:"ar", dir:"rtl", tag:"تحميل تطبيقات أندرويد — <span style=\"color:#2563eb\">دون VPN</span>",
+  ar: { html:"ar", dir:"rtl", tag:"تحميل تطبيقات أندرويد (APK Downloader) — <span style=\"color:#2563eb\">دون VPN</span>",
         sub:"ضع رابط تطبيق من جوجل بلاي أو اسم الحزمة — والملف يتحمل هنا مباشرة.",
         btn:"احصل على رابط التحميل", newest:"🆕 أحدث التطبيقات", games:"🎮 ألعاب جديدة", discover:"🔥 اكتشف التطبيقات",
         guides:"📚 الأدلة", guidesSub:"دروس خطوة بخطوة للتحميل والتثبيت بدون VPN",
@@ -1759,8 +1759,8 @@ async function renderHomeShared(lang, env, ctx) {
 const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>apkha — ${lang==="en"?"Free APK & XAPK Downloads for Android, No VPN Needed":lang==="fa"?"دانلود رایگان APK و XAPK برای اندروید — بدون فیلترشکن":"تحميل مجاني لملفات APK و XAPK — بدون VPN"}</title>
-<meta name="description" content="${lang==="en"?"Download free Android APK and XAPK files — direct, fast downloads from apkha.ir without any VPN.":lang==="fa"?"دانلود مستقیم و رایگان فایل APK و XAPK هر اپلیکیشن اندرویدی از apkha.ir — بدون VPN، بدون اکانت گوگل.":"تحميل ملفات APK و XAPK مجاناً — مباشرة وسريعة من apkha.ir دون VPN."}">
+<title>apkha — ${lang==="en"?"Free APK Downloader for Android — No VPN Needed":lang==="fa"?"دانلودر APK — دانلود رایگان اپ اندروید بدون فیلترشکن":"APK Downloader — تحميل مجاني لملفات APK بدون VPN"}</title>
+<meta name="description" content="${lang==="en"?"APKHA is a free APK Downloader — download any Google Play app as APK or XAPK, direct and fast from apkha.ir, no VPN or Google account needed.":lang==="fa"?"APKHA یک APK Downloader رایگان است — دانلود مستقیم و سریع فایل APK و XAPK هر اپلیکیشن اندرویدی از apkha.ir — بدون VPN و بدون اکانت گوگل.":"APKHA مُنزِّل APK مجاني — تحميل ملفات APK و XAPK لأي تطبيق مباشرةً وسريعاً من apkha.ir دون VPN أو حساب جوجل."}">
 <link rel="canonical" href="https://apkha.ir/${lang==="en"?"":lang+"/"}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
