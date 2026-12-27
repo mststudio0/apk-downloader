@@ -17,6 +17,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 system-ui,-app
 .top nav a:hover{color:var(--accent)}
 
 main{max-width:var(--maxw);margin:0 auto;padding:0 16px 48px}
+html,body{overflow-x:clip}
 
 /* hero */
 .hero{text-align:center;padding:36px 0 20px}
@@ -101,4 +102,4 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;col
 .sticky-top { position:sticky; top:0; z-index:40; background:var(--card,#fff); padding:10px 0;
   box-shadow:0 2px 12px rgba(20,40,80,.07);
   margin-inline:calc(50% - 50vw); width:100vw; box-sizing:border-box;
-  padding-inline:max(16px, calc(50vw - 50% + 16px)); }
+  padding-inline:calc(50vw - 50%); }
