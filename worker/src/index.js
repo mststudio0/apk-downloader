@@ -821,8 +821,8 @@ async function handleFaAppPage(pkg, env, ctx) {
   const html = `<!doctype html><html lang="fa" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>دانلود ${name} ${ver} APK برای اندروید | apkha.ir</title>
-<meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir">
+<title>دانلود ${name} ${ver} APK برای اندروید — آخرین نسخه | apkha.ir</title>
+<meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir — آخرین نسخه، همیشه به‌روز.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="APKHA">
 <meta property="og:title" content="دانلود ${name} ${ver} برای اندروید — apkha.ir">
@@ -971,8 +971,8 @@ async function handleArAppPage(pkg, env, ctx) {
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="ar" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تحميل ${name} ${ver} APK للأندرويد | apkha.ir</title>
-<meta name="description" content="تحميل مباشر ${name} ${ver} APK (${type}${size ? " — " + esc(size) : ""}) للأندرويد من apkha.ir بدون VPN">
+<title>تحميل ${name} ${ver} APK للأندرويد — أحدث إصدار | apkha.ir</title>
+<meta name="description" content="تحميل مباشر ${name} ${ver} APK (${type}${size ? " — " + esc(size) : ""}) للأندرويد من apkha.ir بدون VPN — أحدث إصدار، محدَّث دائماً.">
 <link rel="canonical" href="https://apkha.ir/ar/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/apk/${esc(pkg)}">
@@ -1251,6 +1251,7 @@ async function groqArticle(env, app, shots) {
     "Write ONE one-page beginner tutorial per language (en/fa/ar) explaining how to use the main sections/features of this app, step by step, in a practical friendly tone. " +
     "If a section clearly relates to one of the numbered screenshots, add \"img\": <1-4> to that section; if none fits, omit img. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
     "Rules: native rewriting per language (NOT a translation); 4 to 6 short sections; each section = a short heading (max 8 words) + 2-3 sentences; " +
+    "naturally include a latest-version keyword per language (English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f; Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631); " + +
     "in fa and ar also use the common native spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 / \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 / \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) plus the Latin name; " +
     "facts only from the data above; no invented features; plain text (no markdown, no links). " +
     'Return ONLY JSON: {"en":{"t":"title","p":[{"h":"heading","x":"paragraph","img":1}...]},"fa":{...},"ar":{...}}';
@@ -1398,6 +1399,7 @@ async function groqStory(env, info, onlyLang) {
     "Write a unique, natural About paragraph per language (5-6 sentences). Rules: " +
     "1) Native rewriting per language - NOT a translation of the description or of the other languages. " +
     "2) Naturally include high-intent search keywords: English: \"{Name} APK download\", \"download {Name} for Android\"; Persian: \"دانلود {Name}\", \"دانلود {Name} برای اندروید\", \"{Name} APK\"; Arabic: \"تحميل {Name}\", \"تحميل {Name} للاندرويد\". " +
+    "2a) Naturally include a latest-version phrase in each language: English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f (the file version above is always the newest available); Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631 or \u0622\u062e\u0631 \u0646\u0633\u062e\u0629. " +
     "2b) In the Persian text also use the common Persian spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 for KuCoin, \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 for Instagram) at least once, plus the Latin name at least once. In the Arabic text use the common Arabic spelling (e.g. \u0643\u0648\u064a\u0643\u0648\u064a\u0646, \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) at least once, plus the Latin name. If no established native spelling exists, use a natural phrase like \u0627\u067e\u0644\u06cc\u06a9\u06cc\u0634\u0646 {Name} / \u062a\u0637\u0628\u064a\u0642 {Name}. " +
     "3) Mention it is free, official and installs without a VPN or Google account (Persian and Arabic only). " +
     "4) Facts only from the data above; no invented features. 5) Plain text, no headings, no markdown. " +
@@ -1664,8 +1666,8 @@ async function handleAppPage(pkg, env, ctx) {
   const html = `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android | apkha.ir</title>
-<meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed.">
+<title>Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} for Android (Latest Version) | apkha.ir</title>
+<meta name="description" content="Download ${esc(info.name || pkg)} ${esc(info.version || "")} APK (${type}${size ? ", " + esc(size) : ""}) for Android — direct download from apkha.ir, no VPN needed. Latest version, always updated.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="APKHA">
 <meta property="og:title" content="Download ${esc(info.name || pkg)} APK ${esc(info.version || "")} — apkha.ir">
