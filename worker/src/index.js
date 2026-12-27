@@ -180,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -829,7 +829,7 @@ async function handleFaAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head><body><main class="container" dir="rtl">
-<a href="/fa/" style="text-decoration:none;color:inherit">← APKHA</a>
+<div class="sticky-top"><a href="/fa/" style="text-decoration:none;color:inherit">← APKHA</a></div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "fa")}
@@ -973,7 +973,7 @@ async function handleArAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${name}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${ver}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head><body><main class="container" dir="rtl">
-<a href="/ar/" style="text-decoration:none;color:inherit">← APKHA</a>
+<div class="sticky-top"><a href="/ar/" style="text-decoration:none;color:inherit">← APKHA</a></div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "ar")}
@@ -1415,7 +1415,7 @@ async function handleAppPage(pkg, env, ctx) {
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${esc(info.name || pkg)}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${esc(info.version || "")}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
-<a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a>
+<div class="sticky-top"><a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a></div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "en")}
@@ -1475,15 +1475,15 @@ async function renderHomeShared(lang, env, ctx) {
   let apps = [], games = [];
   if (env.DB) {
     try {
-      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, updated_at FROM apps WHERE size IS NOT NULL ORDER BY updated_at DESC LIMIT 24").all();
+      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, cat, updated_at FROM apps WHERE size IS NOT NULL ORDER BY updated_at DESC LIMIT 24").all();
       apps = r.results || [];
-      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size FROM apps WHERE cat = 'GAME' AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
+      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, cat FROM apps WHERE cat = 'GAME' AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
       games = g.results || [];
     } catch {}
   }
   const card = (x) => `<a class="store-card" href="${prefix}/apk/${esc(x.pkg)}">
     ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
-    <b>${esc(x.name || x.pkg)}</b><small class="meta">${esc(x.pkg)}</small></a>`;
+    <b>${esc(x.name || x.pkg)}</b><small class="meta">${x.cat ? esc(catLangTitle(x.cat, lang)) : esc(x.pkg)}</small></a>`;
   const strip = (list) => list.map(card).join("");
   const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1503,7 +1503,7 @@ async function renderHomeShared(lang, env, ctx) {
 <meta property="og:image" content="https://apkha.ir/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
-<header style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
     <a href="${lang==="en"?"/search":"/search?lang="+lang}" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
