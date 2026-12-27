@@ -180,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1503,7 +1503,7 @@ async function renderHomeShared(lang, env, ctx) {
 <meta property="og:image" content="https://apkha.ir/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
-<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
     <a href="${lang==="en"?"/search":"/search?lang="+lang}" style="text-decoration:none;font-size:1.2rem" title="Search" aria-label="Search">🔍</a>
