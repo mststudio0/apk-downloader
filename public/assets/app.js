@@ -155,3 +155,8 @@
     form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit"));
   }
 })();
+
+/* 141: بستن کشوی منو با ضربه بیرون */
+document.addEventListener("click", function (e) {
+  document.querySelectorAll("details.burger[open], details.langsw[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
+});
