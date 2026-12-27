@@ -101,4 +101,4 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;col
 .sticky-top { position:sticky; top:0; z-index:40; background:var(--card,#fff); padding:10px 0;
   box-shadow:0 2px 12px rgba(20,40,80,.07);
   margin-inline:calc(50% - 50vw); width:100vw; box-sizing:border-box;
-  padding-inline:max(16px, calc(50vw - 50%)); }
+  padding-inline:max(16px, calc(50vw - 50% + 16px)); }
