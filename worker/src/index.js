@@ -65,6 +65,7 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
+    if (new Date().getUTCHours() === 5) await dailyArticle(env, ctx); // 1 article/day, 1 Groq request — even-hour worst case stays under 50
   },
   async fetch(request, env, ctx) {
     try {
@@ -79,6 +80,15 @@ export default {
   async route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/sitemap.xml") return handleSitemap(env);
+    const artP = url.pathname.match(/^\/guides\/apps\/([A-Za-z0-9._]+)\/?$/);
+    if (artP) return handleArticlePage(artP[1], url, env, ctx, "en");
+    if (url.pathname === "/guides/apps") return handleArticleList(env, ctx, "en");
+    const artPfa = url.pathname.match(/^\/fa\/guides\/apps\/([A-Za-z0-9._]+)\/?$/);
+    if (artPfa) return handleArticlePage(artPfa[1], url, env, ctx, "fa");
+    if (url.pathname === "/fa/guides/apps") return handleArticleList(env, ctx, "fa");
+    const artPar = url.pathname.match(/^\/ar\/guides\/apps\/([A-Za-z0-9._]+)\/?$/);
+    if (artPar) return handleArticlePage(artPar[1], url, env, ctx, "ar");
+    if (url.pathname === "/ar/guides/apps") return handleArticleList(env, ctx, "ar");
     if (url.pathname === "/apps") return handleCategories(env, ctx);
     if (url.pathname.startsWith("/apps/")) return handleCategory(decodeURIComponent(url.pathname.slice("/apps/".length)), env, ctx);
     if (url.pathname === "/fa/apps") return handleCategories(env, ctx, "fa");
@@ -180,7 +190,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -615,6 +625,7 @@ async function ensureSchema(env) {
       env.DB.prepare("CREATE TABLE IF NOT EXISTS apps (pkg TEXT PRIMARY KEY, name TEXT, version TEXT, icon TEXT, size INTEGER, type TEXT, updated_at INTEGER)"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS apps_name_idx ON apps (name)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS fetch_queue (pkg TEXT PRIMARY KEY, tries INTEGER DEFAULT 0, last_try INTEGER)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS articles (pkg TEXT PRIMARY KEY, body TEXT, created_at INTEGER)"),
     ]);
   }
   await ensureSchema._done;
@@ -1031,9 +1042,18 @@ async function handleSitemap(env) {
       catRows = (cr.results || []).map(x => "/apps/" + x.cat);
     } catch {}
   }
+  let artRows = [];
+  if (env.DB) {
+    try {
+      const ar = await env.DB.prepare("SELECT pkg FROM articles ORDER BY created_at DESC LIMIT 200").all();
+      artRows = (ar.results || []).map(x => "/guides/apps/" + x.pkg);
+    } catch {}
+  }
   const items = statics.map(([l, p, c]) => url(l, c, p, l === "/" || l === "/fa/")).concat(
     catRows.map(l => url(l, "weekly", "0.7", false))).concat(
     rows.map(row => url("/apk/" + row.pkg, "weekly", "0.8", true))
+  ).concat(
+    artRows.map(l => url(l, "weekly", "0.6", true))
   );
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
@@ -1169,6 +1189,160 @@ function summarize(text, lang) {
 const GROQ_DAILY_CAP = 48;
 const GROQ_MODEL = "openai/gpt-oss-120b";
 
+
+// ===== 138: مقاله روزانه سه‌زبانه (۱ درخواست Groq در روز؛ ساعت ۵ UTC) =====
+const A_LANGS = {
+  en: { home: "/", pre: "/guides/apps", title: (n) => "How to use " + n + " — full guide", list: "App guides", crumb: "Guides", pick: (o) => o.en },
+  fa: { home: "/fa/", pre: "/fa/guides/apps", title: (n) => "راهنمای استفاده از " + n, list: "راهنمای اپ‌های معروف", crumb: "راهنماها", pick: (o) => o.fa },
+  ar: { home: "/ar/", pre: "/ar/guides/apps", title: (n) => "دليل استخدام " + n, list: "أدلة التطبيقات الشهيرة", crumb: "الأدلة", pick: (o) => o.ar }
+};
+async function groqArticle(env, app, shots) {
+  const prompt =
+    "You are the SEO content writer for APKHA (apkha.ir), a trilingual APK download store for users in Iran. " +
+    "App: name=" + app.name + "; package=" + app.pkg + "; category=" + (app.cat || "unknown") + ". " +
+    "Official Google Play description (reference only, DO NOT copy): " + String(app.full || app.desc || "").slice(0, 1000) + "\n" +
+    "Available REAL app screenshots (marketing images from Google Play), numbered: " +
+    "1=" + shots[0] + " 2=" + (shots[1]||"-") + " 3=" + (shots[2]||"-") + " 4=" + (shots[3]||"-") + "\n" +
+    "Write ONE one-page beginner tutorial per language (en/fa/ar) explaining how to use the main sections/features of this app, step by step, in a practical friendly tone. " +
+    "If a section clearly relates to one of the numbered screenshots, add \"img\": <1-4> to that section; if none fits, omit img. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
+    "Rules: native rewriting per language (NOT a translation); 4 to 6 short sections; each section = a short heading (max 8 words) + 2-3 sentences; " +
+    "in fa and ar also use the common native spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 / \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 / \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) plus the Latin name; " +
+    "facts only from the data above; no invented features; plain text (no markdown, no links). " +
+    'Return ONLY JSON: {"en":{"t":"title","p":[{"h":"heading","x":"paragraph","img":1}...]},"fa":{...},"ar":{...}}';
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "authorization": "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" },
+    body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 3072, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
+  });
+  if (r.status === 429) throw new Error("groq 429");
+  if (!r.ok) throw new Error("groq HTTP " + r.status);
+  const j = await r.json();
+  let txt = (j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
+  let o = null;
+  try { o = JSON.parse(txt); } catch {}
+  if (!o) { const m = txt.match(/\{[\s\S]*\}/); if (m) { try { o = JSON.parse(m[0]); } catch {} } }
+  if (!o) throw new Error("article parse");
+  const good = {};
+  for (const l of ["en", "fa", "ar"]) {
+    const v = o[l];
+    const len = v && typeof v.t === "string" && Array.isArray(v.p) ? v.p.map(x => (x.h || "") + (x.x || "")).join("").length : 0;
+    if (v && typeof v.t === "string" && len > 300) good[l] = { t: v.t.trim(), p: v.p.filter(x => x && x.h && x.x).slice(0, 8).map(x => ({ h: x.h, x: x.x, img: (x.img >= 1 && x.img <= shots.length) ? Math.round(x.img) : 0 })) };
+  }
+  if (Object.keys(good).length < 2) throw new Error("article incomplete");
+  return good;
+}
+async function dailyArticle(env, ctx) {
+  if (!env.DB || !env.GROQ_API_KEY) return;
+  try {
+    await ensureSchema(env);
+    const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
+    const done = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles WHERE created_at >= ?1").bind(dayStart.getTime()).first();
+    if ((done.results?.[0]?.n || 0) > 0) return;
+    const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles").first();
+    const off = cnt.results?.[0]?.n || 0;
+    const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off).first();
+    if (!pick) return;
+    let shots = [];
+    try { shots = JSON.parse(pick.shots || "[]").slice(0, 4); } catch {}
+    const good = await groqArticle(env, pick, shots);
+    await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO NOTHING")
+      .bind(pick.pkg, JSON.stringify(good), Date.now()).run();
+    console.log("article ok", pick.pkg);
+  } catch (e) { console.log("article fail:", String(e && e.message || e)); }
+}
+function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
+  const L = A_LANGS[lang];
+  const title = esc(L.pick(art) ? L.pick(art).t : L.title(esc(pkg)));
+  const dir = lang === "en" ? "ltr" : "rtl";
+  const home = L.home;
+  const canon = "https://apkha.ir" + (lang === "en" ? "" : "/" + lang) + "/guides/apps/" + pkg;
+  const img = icon || "/assets/og.png";
+  let shots = [];
+  try { shots = JSON.parse(shotsRaw || "[]").slice(0, 4); } catch {}
+  const altLabel = { en: "Preview of " + (appName || pkg) + " app", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647 " + (appName || pkg), ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u062a\u0637\u0628\u064a\u0642 " + (appName || pkg) }[lang];
+  const shot = (n, h) => shots && shots[n - 1] ? `<img src="${esc(shots[n - 1])}" alt="${esc(altLabel + " - " + h)}" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:340px;border-radius:12px;display:block;margin:10px auto 4px">` : "";
+  const cap = { en: "App preview", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647", ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u0627\u0644\u062a\u0637\u0628\u064a\u0642" }[lang];
+  const secs = (L.pick(art).p || []).map(s => {
+    const imgHtml = s.img ? shot(s.img, s.h) + `<span class="meta" style="font-size:12px;display:block;text-align:center">${cap}</span>` : "";
+    return `<h3>${esc(s.h)}</h3><p>${esc(s.x)}</p>${imgHtml}`;
+  }).join("");
+  const crumbGuides = lang === "fa" ? "/guides/fa.html" : lang === "ar" ? "/guides/ar.html" : "/guides/en.html";
+  const labelGuides = L.crumb;
+  const listLabel = L.list;
+  const download = { en: "Download " + pkgNameOr(pkg), fa: "\u062f\u0627\u0646\u0644\u0648\u062f", ar: "\u062a\u062d\u0645\u064a\u0644" };
+  return `<!doctype html><html lang="${lang}" dir="${dir}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title} — APKHA</title>
+<meta name="description" content="${title}">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="${canon}">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/guides/apps/${pkg}"><link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/guides/apps/${pkg}"><link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/guides/apps/${pkg}"><link rel="alternate" hreflang="x-default" href="https://apkha.ir/guides/apps/${pkg}">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="${title}"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="${esc(altLabel)}"><meta property="og:type" content="article">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"${title}","inLanguage":"${lang}","image":"${img}","publisher":{"@type":"Organization","name":"APKHA"}}</script>
+<link rel="stylesheet" href="/assets/style.css"></head>
+<body><main class="container">
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${langSwitch(url, lang)}</nav></header>
+<nav class="meta" style="margin:14px 0 0"><a href="${home}">${{ en: "Home", fa: "\u0635\u0641\u062d\u0647 \u0627\u0635\u0644\u06cc", ar: "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629" }[lang]}</a> &rsaquo; <a href="${crumbGuides}">${labelGuides}</a> &rsaquo; <a href="${L.pre}">${listLabel}</a></nav>
+<article class="guide" style="margin-top:14px">
+<h1 style="font-size:20px;line-height:1.6;margin:0 0 12px">${title}</h1>
+${icon ? `<img src="${icon}" alt="${esc(altLabel)}" referrerpolicy="no-referrer" style="width:72px;height:72px;border-radius:16px;display:block;margin:0 0 14px">` : ""}
+${secs}
+<p class="g-more"><a href="${{ en: "/apk/", fa: "/fa/apk/", ar: "/ar/apk/" }[lang]}${pkg}">${{ en: "Download " , fa: "\u0628\u0631\u0648 \u0628\u0647 \u062f\u0627\u0646\u0644\u0648\u062f ", ar: "\u0627\u0644\u062a\u0646\u0632\u064a\u0644 " }[lang]}${pkgNameOr(pkg)} \u2190</a></p>
+</article>
+<p class="meta">APKHA</p>
+</main></body></html>`;
+}
+function pkgNameOr(pkg) { return esc(pkg); }
+function langSwitch(url, lang) {
+  const p = url ? url.pathname : "";
+  const strip = p.replace(/^\/(fa|ar)/, "");
+  const en = `<a href="${strip}">EN</a>`, fa = `<a href="/fa${strip}">FA</a>`, ar = `<a href="/ar${strip}">AR</a>`;
+  return lang === "en" ? `${en} \u00b7 ${fa} \u00b7 ${ar}` : lang === "fa" ? `${fa} \u00b7 ${en} \u00b7 ${ar}` : `${ar} \u00b7 ${en} \u00b7 ${fa}`;
+}
+async function handleArticlePage(pkg, url, env, ctx, lang) {
+  if (!env.DB) return new Response("Not found", { status: 404 });
+  await ensureSchema(env);
+  const row = await env.DB.prepare("SELECT body FROM articles WHERE pkg = ?1").bind(pkg).first();
+  if (!row || !row.body) return new Response("Not found", { status: 404 });
+  let art; try { art = JSON.parse(row.body); } catch { return new Response("Not found", { status: 404 }); }
+  const ap = await env.DB.prepare("SELECT name, icon, shots FROM apps WHERE pkg = ?1").bind(pkg).first();
+  return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, (ap ? ap.shots : null), ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+async function handleArticleList(env, ctx, lang) {
+  if (!env.DB) return new Response("Not found", { status: 404 });
+  await ensureSchema(env);
+  const L = A_LANGS[lang];
+  const dir = lang === "en" ? "ltr" : "rtl";
+  let rows = [];
+  try {
+    const r = await env.DB.prepare("SELECT pkg, body FROM articles ORDER BY created_at DESC LIMIT 100").all();
+    rows = (r.results || []).map(x => { try { const b = JSON.parse(x.body); const v = L.pick(b); return v && v.t ? { pkg: x.pkg, t: v.t } : null; } catch { return null; } }).filter(Boolean);
+  } catch {}
+  const items = rows.map(x => `<a class="g-item" href="${L.pre}/${x.pkg}"><b>${esc(x.t)}</b></a>`).join("\n");
+  const empty = { en: "New app guides are added every day — check back soon.", fa: "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0627\u067e\u200c\u0647\u0627 \u0647\u0631 \u0631\u0648\u0632 \u0627\u0636\u0627\u0641\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u2014 \u062f\u0648\u0628\u0627\u0631\u0647 \u0633\u0631 \u0628\u0632\u0646\u06cc\u062f.", ar: "\u062a\u064f\u0636\u0627\u0641 \u0623\u062f\u0644\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0643\u0644 \u064a\u0648\u0645 \u2014 \u0639\u062f \u0644\u0644\u0632\u064a\u0627\u0631\u0629 \u0642\u0631\u064a\u0628\u064b\u0627." }[lang];
+  const intro = { en: "Step-by-step guides for popular apps — how to use each app's sections and features, in your language.", fa: "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0642\u062f\u0645\u200c\u0628\u0647\u200c\u0642\u062f\u0645 \u0627\u067e\u200c\u0647\u0627\u06cc \u0645\u0639\u0631\u0648\u0641 \u2014 \u06a9\u0627\u0631 \u0628\u0627 \u0628\u062e\u0634\u200c\u0647\u0627\u06cc \u0645\u062e\u062a\u0644\u0641 \u0647\u0631 \u0627\u067e\u060c \u0628\u0647 \u0632\u0628\u0627\u0646 \u0634\u0645\u0627.", ar: "\u0623\u062f\u0644\u0629 \u062e\u0637\u0648\u0629 \u0628\u062e\u0637\u0648\u0629 \u0644\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0627\u0644\u0634\u0647\u064a\u0631\u0629 \u2014 \u0643\u064a\u0641\u064a\u0629 \u0627\u0633\u062a\u062e\u062f\u0627\u0645 \u0643\u0644 \u062c\u0632\u0621 \u0645\u0646 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u060c \u0628\u0644\u063a\u062a\u0643." }[lang];
+  const canon = "https://apkha.ir" + (lang === "en" ? "" : "/" + lang) + "/guides/apps";
+  const crumbGuides = lang === "fa" ? "/guides/fa.html" : lang === "ar" ? "/guides/ar.html" : "/guides/en.html";
+  const home = L.home;
+  return new Response(`<!doctype html><html lang="${lang}" dir="${dir}"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${L.list} — APKHA</title>
+<meta name="description" content="${intro}">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="${canon}">
+<link rel="alternate" hreflang="en" href="https://apkha.ir/guides/apps"><link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/guides/apps"><link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/guides/apps"><link rel="alternate" hreflang="x-default" href="https://apkha.ir/guides/apps">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/style.css"></head>
+<body><main class="container">
+<header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a></header>
+<p class="meta" style="margin-top:14px"><a href="${home}">${{ en: "Home", fa: "\u0635\u0641\u062d\u0647 \u0627\u0635\u0644\u06cc", ar: "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629" }[lang]}</a> &rsaquo; <a href="${crumbGuides}">${L.crumb}</a> &rsaquo; ${L.list}</p>
+<h1 style="font-size:22px;margin:8px 0 4px">${L.list}</h1>
+<p class="meta">${intro}</p>
+${items || `<p class="meta">${empty}</p>`}
+</main></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+
 async function groqStory(env, info, onlyLang) {
   const prompt =
     "You are the SEO copywriter for APKHA (apkha.ir), a trilingual APK download store for users in Iran. " +
@@ -1179,6 +1353,7 @@ async function groqStory(env, info, onlyLang) {
     "Write a unique, natural About paragraph per language (5-6 sentences). Rules: " +
     "1) Native rewriting per language - NOT a translation of the description or of the other languages. " +
     "2) Naturally include high-intent search keywords: English: \"{Name} APK download\", \"download {Name} for Android\"; Persian: \"دانلود {Name}\", \"دانلود {Name} برای اندروید\", \"{Name} APK\"; Arabic: \"تحميل {Name}\", \"تحميل {Name} للاندرويد\". " +
+    "2b) In the Persian text also use the common Persian spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 for KuCoin, \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 for Instagram) at least once, plus the Latin name at least once. In the Arabic text use the common Arabic spelling (e.g. \u0643\u0648\u064a\u0643\u0648\u064a\u0646, \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) at least once, plus the Latin name. If no established native spelling exists, use a natural phrase like \u0627\u067e\u0644\u06cc\u06a9\u06cc\u0634\u0646 {Name} / \u062a\u0637\u0628\u064a\u0642 {Name}. " +
     "3) Mention it is free, official and installs without a VPN or Google account (Persian and Arabic only). " +
     "4) Facts only from the data above; no invented features. 5) Plain text, no headings, no markdown. " +
     'Return ONLY JSON: {"en":"...","fa":"...","ar":"..."}';
