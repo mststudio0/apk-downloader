@@ -180,7 +180,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -837,7 +837,7 @@ ${breadcrumbHTML(info, "fa")}
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
-${renderInfoBox(info, "fa")}${renderRich(info, "fa")}${rel}
+${renderInfoBox(info, "fa")}${renderRich(info, "fa")}${guideHTML(info, "fa")}${rel}
 <p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
@@ -981,7 +981,7 @@ ${breadcrumbHTML(info, "ar")}
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
-${renderInfoBox(info, "ar")}${renderRich(info, "ar")}${rel}
+${renderInfoBox(info, "ar")}${renderRich(info, "ar")}${guideHTML(info, "ar")}${rel}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 <p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
 </main></body></html>`;
@@ -1285,6 +1285,54 @@ function breadcrumbHTML(info, lang) {
   return `<nav aria-label="breadcrumb" style="font-size:13px;margin:10px 0">${crumbs}</nav><script type="application/ld+json">${JSON.stringify(ld)}</script>`;
 }
 
+
+// ===== 136: راهنمای نصب سه‌زبانه (بومی، بر اساس نوع فایل؛ لینک راهنما همیشه زنده) =====
+const GUIDE_LINKS136 = {
+  apk: { fa: "/guides/download-apk-without-vpn.html", en: "/guides/download-apk-without-vpn-en.html", ar: "/guides/download-apk-without-vpn-ar.html" },
+  xapk: { fa: "/guides/xapk-fa.html", en: "/guides/xapk-en.html", ar: "/guides/xapk-ar.html" }
+};
+function guideHTML(info, lang) {
+  const name = esc(info.name || info.pkg);
+  const isX = (info.type || "").toUpperCase().includes("X");
+  const link = GUIDE_LINKS136[isX ? "xapk" : "apk"][lang];
+  const T = {
+    fa: {
+      h: "راهنمای نصب " + name,
+      apk: ["دکمه «دانلود مستقیم» را بزنید تا فایل APK روی گوشی ذخیره شود.",
+            "فایل را از نوار اعلان یا پوشه Downloads باز کنید؛ اگر پرسید، به مرورگر اجازهٔ «نصب برنامه‌های ناشناس» بدهید.",
+            "روی Install بزنید — نسخهٔ جدید روی نسخهٔ قدیمی نصب می‌شود و اطلاعاتتان از بین نمی‌رود."],
+      xapk: ["دکمه «دانلود مستقیم» را بزنید تا فایل XAPK ذخیره شود.",
+             "یک اپ نصب‌کنندهٔ XAPK معتبر از گوگل پلی نصب کنید (چند گزینهٔ رایگان موجود است).",
+             "فایل دانلودشده را از داخل همان اپ باز کنید — بقیهٔ کار را خودش انجام می‌دهد."],
+      more: "راهنمای کامل‌تر: " + (isX ? "نصب فایل XAPK" : "دانلود بدون فیلترشکن")
+    },
+    ar: {
+      h: "طريقة تثبيت " + name,
+      apk: ["اضغط زر «التنزيل المباشر» ليُحفَظ ملف APK على هاتفك.",
+            "افتح الملف من شريط الإشعارات أو مجلد التنزيلات؛ وإن سُئلت، فعِّل خيار «تثبيت التطبيقات من مصادر مجهولة» للمتصفح.",
+            "اضغط Install — يُثبَّت الإصدار الجديد فوق القديم دون فقدان بياناتك."],
+      xapk: ["اضغط زر «التنزيل المباشر» ليُحفَظ ملف XAPK.",
+             "ثبِّت تطبيق مثبِّت XAPK موثوقًا من متجر Google Play (تتوفر عدة خيارات مجانية).",
+             "افتح الملف المُنزَّل من داخل ذلك التطبيق — وسيتولى بقية الخطوات."],
+      more: "الدليل الكامل: " + (isX ? "تثبيت ملفات XAPK" : "التنزيل بدون VPN")
+    },
+    en: {
+      h: "How to install " + name,
+      apk: ["Tap \u201cDirect download\u201d \u2014 the APK file saves to your device.",
+            "Open it from notifications or Downloads; if asked, allow \u201cInstall unknown apps\u201d for your browser.",
+            "Tap Install \u2014 the new version installs over the old one and your data is kept."],
+      xapk: ["Tap \u201cDirect download\u201d \u2014 the XAPK file saves to your device.",
+             "Install a trusted XAPK installer from Google Play (several free options exist).",
+             "Open the downloaded file inside that installer \u2014 it handles the rest."],
+      more: "Full guide: " + (isX ? "How to install XAPK files" : "Download without a VPN")
+    }
+  }[lang];
+  const nums = lang === "fa" ? ["\u06f1", "\u06f2", "\u06f3"] : lang === "ar" ? ["\u0661", "\u0662", "\u0663"] : ["1", "2", "3"];
+  const lis = (isX ? T.xapk : T.apk).map((s, i) => `<li><span class="g-step-n">${nums[i]}</span>${s}</li>`).join("");
+  return `<section class="guide"><h2>${T.h}</h2><ol class="g-steps">${lis}</ol>
+  <p class="g-more"><a href="${link}">${T.more} \u2190</a></p></section>`;
+}
+
 async function relatedHTML(env, info, lang) {
   if (!env.DB || !info || !info.cat) return "";
   try {
@@ -1423,7 +1471,7 @@ ${breadcrumbHTML(info, "en")}
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
-${renderInfoBox(info, "en")}${renderRich(info, "en")}${rel}
+${renderInfoBox(info, "en")}${renderRich(info, "en")}${guideHTML(info, "en")}${rel}
 <p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
