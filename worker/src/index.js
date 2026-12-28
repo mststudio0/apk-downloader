@@ -65,7 +65,7 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
-    if (new Date().getUTCHours() === 5) await dailyArticle(env, ctx); // 1 article/day, 1 Groq request — even-hour worst case stays under 50
+    if (new Date().getUTCHours() >= 5) await dailyArticle(env, ctx); // retry-until-success (max 3 tries/day) — first success stops it
   },
   async fetch(request, env, ctx) {
     try {
@@ -1284,17 +1284,28 @@ async function dailyArticle(env, ctx) {
     const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
     const done = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles WHERE created_at >= ?1").bind(dayStart.getTime()).first();
     if ((done.results?.[0]?.n || 0) > 0) return;
+    // max 3 tries/day (each failed try may cost one Groq call)
+    const tk = "art_tries_" + new Date().toISOString().slice(0, 10);
+    const tr = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1").bind(tk).first();
+    if ((tr?.n || 0) >= 3) return;
+    await env.DB.prepare("INSERT INTO usage_counters (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1").bind(tk).run();
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles").first();
     const off = cnt.results?.[0]?.n || 0;
     const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off).first();
     if (!pick) return;
     let shots = [];
     try { shots = JSON.parse(pick.shots || "[]").slice(0, 4); } catch {}
-    const good = await groqArticle(env, pick, shots);
-    await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO NOTHING")
-      .bind(pick.pkg, JSON.stringify(good), Date.now()).run();
-    console.log("article ok", pick.pkg);
-  } catch (e) { console.log("article fail:", String(e && e.message || e)); }
+    try {
+      const good = await groqArticle(env, pick, shots);
+      await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO NOTHING")
+        .bind(pick.pkg, JSON.stringify(good), Date.now()).run();
+      await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'ok', ?2)").bind(Date.now(), pick.pkg).run();
+    } catch (e) {
+      await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'fail', ?2)").bind(Date.now(), String(e && e.message || e).slice(0, 120)).run();
+    }
+  } catch (e) {
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'fail', ?2)").bind(Date.now(), String(e && e.message || e).slice(0, 120)).run(); } catch {}
+  }
 }
 function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
   const L = A_LANGS[lang];
