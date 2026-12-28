@@ -798,7 +798,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
     ctx.waitUntil((async () => {
       try {
         if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
@@ -821,7 +821,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   const html = `<!doctype html><html lang="fa" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>دانلود ${name} ${ver} APK برای اندروید — آخرین نسخه | apkha.ir</title>
+<title>دانلود ${name} ${ver} APK اندروید با لینک مستقیم — نصب جدیدترین آپدیت | apkha.ir</title>
 <meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir — آخرین نسخه، همیشه به‌روز.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="APKHA">
@@ -844,7 +844,7 @@ async function handleFaAppPage(pkg, env, ctx) {
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "fa")}
-  <div><h1 style="font-size:20px;margin:0">دانلود ${name} برای اندروید</h1>
+  <div><h1 style="font-size:20px;margin:0">دانلود ${name} برای اندروید با لینک مستقیم</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
@@ -949,7 +949,7 @@ async function handleArAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
+    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
     ctx.waitUntil((async () => {
       try {
         if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
@@ -971,7 +971,7 @@ async function handleArAppPage(pkg, env, ctx) {
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="ar" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تحميل ${name} ${ver} APK للأندرويد — أحدث إصدار | apkha.ir</title>
+<title>تحميل ${name} ${ver} APK للأندرويد برابط مباشر — أحدث تحديث | apkha.ir</title>
 <meta name="description" content="تحميل مباشر ${name} ${ver} APK (${type}${size ? " — " + esc(size) : ""}) للأندرويد من apkha.ir بدون VPN — أحدث إصدار، محدَّث دائماً.">
 <link rel="canonical" href="https://apkha.ir/ar/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
@@ -988,7 +988,7 @@ async function handleArAppPage(pkg, env, ctx) {
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "ar")}
-  <div><h1 style="font-size:20px;margin:0">تحميل ${name} للأندرويد</h1>
+  <div><h1 style="font-size:20px;margin:0">تحميل ${name} للأندرويد برابط مباشر</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · إصدار " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ تحميل مباشر</a></p>` : `<p class="warn">⏳ هذا التطبيق قيد التحضير — محرك التحميل يعمل على جلب الملف. يكون جاهزاً خلال ساعات عادةً؛ عُد لاحقاً.</p>`}
@@ -1663,7 +1663,7 @@ async function handleAppPage(pkg, env, ctx) {
         var info = { pkg, ...live };
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
-      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev };
+      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
       ctx.waitUntil((async () => {
       try {
         if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
