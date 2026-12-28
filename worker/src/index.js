@@ -65,7 +65,7 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
-    if (new Date().getUTCHours() >= 5) await dailyArticle(env, ctx); // retry-until-success (max 3 tries/day) — first success stops it
+    const _h = new Date().getUTCHours(); if (_h >= 5 && _h % 2 === 1) await dailyArticle(env, ctx); // article only on ODD hours (even hours are at the 50-subrequest edge); max 3 tries/day
   },
   async fetch(request, env, ctx) {
     try {
