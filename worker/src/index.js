@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1263,7 +1263,7 @@ async function groqArticle(env, app, shots) {
     body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 8192, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
   });
   if (r.status === 429) throw new Error("groq 429");
-  const eb = await r.text().catch(() => ""); throw new Error("groq HTTP " + r.status + " " + String(eb).slice(0, 140));
+  if (!r.ok) { const eb = await r.text().catch(() => ""); throw new Error("groq HTTP " + r.status + " " + String(eb).slice(0, 140)); }
   const j = await r.json();
   let txt = (j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
   let o = null;
@@ -1447,7 +1447,7 @@ async function groqStory(env, info, onlyLang) {
     body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 2048, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
   });
   if (r.status === 429) throw new Error("groq 429");
-  const eb = await r.text().catch(() => ""); throw new Error("groq HTTP " + r.status + " " + String(eb).slice(0, 140));
+  if (!r.ok) { const eb = await r.text().catch(() => ""); throw new Error("groq HTTP " + r.status + " " + String(eb).slice(0, 140)); }
   const j = await r.json();
   let txt = (j.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
   let o = null;
