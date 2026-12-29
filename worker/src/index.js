@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1274,7 +1274,7 @@ async function groqArticle(env, app, shots) {
   for (const l of ["en", "fa", "ar"]) {
     const v = o[l];
     const len = v && typeof v.t === "string" && Array.isArray(v.p) ? v.p.map(x => (x.h || "") + (x.x || "")).join("").length : 0;
-    if (v && typeof v.t === "string" && len > 300) good[l] = { t: v.t.trim(), p: v.p.filter(x => x && x.h && x.x).slice(0, 14).map(x => ({ h: x.h, x: x.x, img: (x.img >= 1 && x.img <= shots.length) ? Math.round(x.img) : 0 })) };
+    if (v && typeof v.t === "string" && len > 300) good[l] = { t: v.t.trim(), p: v.p.filter(x => x && x.h && x.x).slice(0, 14).map((x, i) => { let im = (x.img >= 1 && x.img <= shots.length) ? Math.round(x.img) : 0; if (!im && shots.length) im = (i % shots.length) + 1; return { h: x.h, x: x.x, img: im }; }) };
   }
   if (Object.keys(good).length < 2) throw new Error("article incomplete");
   return good;
@@ -1319,9 +1319,13 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
   const altLabel = { en: "Preview of " + (appName || pkg) + " app", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647 " + (appName || pkg), ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u062a\u0637\u0628\u064a\u0642 " + (appName || pkg) }[lang];
   const shot = (n, h) => shots && shots[n - 1] ? `<img src="${esc(shots[n - 1])}" alt="${esc(altLabel + " - " + h)}" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:340px;border-radius:12px;display:block;margin:10px auto 4px">` : "";
   const cap = { en: "App preview", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647", ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u0627\u0644\u062a\u0637\u0628\u064a\u0642" }[lang];
-  const secs = (L.pick(art).p || []).map(s => {
-    const imgHtml = s.img ? shot(s.img, s.h) + `<span class="meta" style="font-size:12px;display:block;text-align:center">${cap}</span>` : "";
-    return `<h3>${esc(s.h)}</h3><p>${esc(s.x)}</p>${imgHtml}`;
+  const gal = shots.length ? `<div class="art-gal" dir="ltr">${shots.map((u, i) => `<img src="${esc(u)}" alt="${esc(altLabel + " (" + (i + 1) + ")")}" referrerpolicy="no-referrer" loading="lazy">`).join("")}</div><span class="meta" style="font-size:12px;display:block;text-align:center;margin-bottom:12px">${cap}</span>` : "";
+  const pp = (L.pick(art).p || []);
+  let galled = false;
+  const secs = pp.map(s => {
+    const h = `<h3>${esc(s.h)}</h3><p>${esc(s.x)}</p>`;
+    if (!galled && pp.length) { galled = true; return h + gal; }
+    return h;
   }).join("");
   const crumbGuides = lang === "fa" ? "/guides/fa.html" : lang === "ar" ? "/guides/ar.html" : "/guides/en.html";
   const labelGuides = L.crumb;
@@ -1337,7 +1341,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <meta property="og:title" content="${title}"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="${esc(altLabel)}"><meta property="og:type" content="article">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"${title}","inLanguage":"${lang}","image":"${img}","publisher":{"@type":"Organization","name":"APKHA"}}</script>
-<link rel="stylesheet" href="/assets/style.css"></head>
+<link rel="stylesheet" href="/assets/style.css"><style>.art-gal{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:4px 2px 10px;margin:6px 0 2px}.art-gal img{flex:0 0 72%;max-width:300px;height:auto;border-radius:14px;scroll-snap-align:center;border:1px solid var(--border,#ddd)}.art-gal::-webkit-scrollbar{display:none}</style></head>
 <body><main class="container">
 <header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px"><a href="${home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a><nav class="meta" style="display:flex;gap:10px;align-items:center">${langSwitch(url, lang)}${menuHTML(lang)}</nav></header>
 <nav class="meta" style="margin:14px 0 0"><a href="${home}">${{ en: "Home", fa: "\u0635\u0641\u062d\u0647 \u0627\u0635\u0644\u06cc", ar: "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629" }[lang]}</a> &rsaquo; <a href="${crumbGuides}">${labelGuides}</a> &rsaquo; <a href="${L.pre}">${listLabel}</a></nav>
