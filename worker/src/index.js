@@ -1476,6 +1476,9 @@ async function aiContent(env, ctx, limit) {
           if (calls >= (limit || 2)) break;
           let s = null;
           try { s = JSON.parse(row.story); } catch { continue; }
+          if (!s || typeof s !== "object") continue;
+          // 149: prompt version — texts written by an older prompt are stale (fixes e.g. misspelled app names)
+          if (s.pv !== 2) { s.pv = 2; try { const one = await groqStory(env, row, ["en", "fa", "ar"]); const ns = JSON.parse(one); s.en = ns.en || s.en; s.fa = ns.fa || s.fa; s.ar = ns.ar || s.ar; s.pv = 2; await env.DB.prepare("UPDATE apps SET story = ?1 WHERE pkg = ?2").bind(JSON.stringify(s), row.pkg).run(); done++; calls++; } catch (e) { break; } continue; }
           // 143: زبانِ موجود ولی قدیمی (بدون کلیدواژه latest-version) = نیازمند بازسازی
           const STALE_RE = { en: /latest version/i, fa: /آخرین نسخه|ورژن/, ar: /أحدث إصدار|آخر نسخة/ };
           const missing = ["en", "fa", "ar"].find(l => !s[l] || !STALE_RE[l].test(s[l]));
