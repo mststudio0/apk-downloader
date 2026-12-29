@@ -158,6 +158,7 @@ async function probePlay(pkg) {
     try {
       // real screenshots only: =w480-h960 / =w526-h296 — skip bases shown as icon/PEGI anywhere (=s*, =w96-h32)
       const iconBases = new Set();
+      if (icon) { const ib = String(icon).match(/googleusercontent\.com\/([A-Za-z0-9_-]+)/); if (ib) iconBases.add(ib[1]); }
       for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=(s[0-9]+|w(96|48)-h(32|16))/g)) iconBases.add(m[1]);
       const seen = new Set();
       const out = [];
@@ -167,9 +168,9 @@ async function probePlay(pkg) {
         seen.add(base);
         const isLandscape = m[2] === "526-h296" || m[2] === "1052-h592";
         out.push("https://play-lh.googleusercontent.com/" + base + "=" + (isLandscape ? "w526-h296" : "w480-h960"));
-        if (out.length >= 8) break;
+        if (out.length >= 7) break;
       }
-      shots = out.length ? JSON.stringify(out) : null;
+      shots = out.length > 1 ? JSON.stringify(out.slice(1, 7)) : (out.length ? JSON.stringify(out) : null); // drop shot #1 (branding/splash) per user decision
     } catch { shots = null; }
     let dev = null;
     try {
@@ -1292,6 +1293,7 @@ async function fetchShotsFromPlay(env, pkg, icon) {
     const seen = new Set();
     const out = [];
     const iconBases = new Set();
+    if (icon) { const ib = String(icon).match(/googleusercontent\.com\/([A-Za-z0-9_-]+)/); if (ib) iconBases.add(ib[1]); }
     for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=(s[0-9]+|w(96|48)-h(32|16))/g)) iconBases.add(m[1]); // bases displayed as icon/PEGI anywhere on the page are never screenshots
     for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=w(480-h960|1052-h592|526-h296|240-h480)/g)) {
       const base = m[1];
@@ -1299,13 +1301,14 @@ async function fetchShotsFromPlay(env, pkg, icon) {
       seen.add(base);
       const isLandscape = m[2] === "526-h296" || m[2] === "1052-h592";
       out.push("https://play-lh.googleusercontent.com/" + base + "=" + (isLandscape ? "w526-h296" : "w480-h960"));
-      if (out.length >= 6) break;
+      if (out.length >= 7) break;
     }
-    if (out.length && env.DB) {
-      await env.DB.prepare("UPDATE apps SET shots = ?1 WHERE pkg = ?2").bind(JSON.stringify(out), pkg).run();
-      try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots', 'ok', ?2)").bind(Date.now(), pkg + " " + out.length).run(); } catch {}
+    const good6 = out.length > 1 ? out.slice(1, 7) : out; // drop shot #1 (branding/splash) per user decision
+    if (good6.length && env.DB) {
+      await env.DB.prepare("UPDATE apps SET shots = ?1 WHERE pkg = ?2").bind(JSON.stringify(good6), pkg).run();
+      try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots', 'ok', ?2)").bind(Date.now(), pkg + " " + good6.length).run(); } catch {}
     }
-    return out;
+    return good6;
   } catch { return []; }
 }
 async function dailyArticle(env, ctx, force) {
@@ -1347,6 +1350,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
   const img = icon || "/assets/og.png";
   let shots = [];
   try { shots = JSON.parse(shotsRaw || "[]").slice(0, 6); } catch {}
+  if (icon) { const ib = (String(icon).match(/googleusercontent\.com\/([A-Za-z0-9_-]+)/) || [])[1]; if (ib) shots = shots.filter(u => String(u).indexOf("/" + ib + "=") === -1); } // never show the app logo inside the gallery (small logo is already at the top of the page)
   const altLabel = { en: "Preview of " + (appName || pkg) + " app", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647 " + (appName || pkg), ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u062a\u0637\u0628\u064a\u0642 " + (appName || pkg) }[lang];
   const shot = (n, h) => shots && shots[n - 1] ? `<img src="${esc(shots[n - 1])}" alt="${esc(altLabel + " - " + h)}" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:340px;border-radius:12px;display:block;margin:10px auto 4px">` : "";
   const cap = { en: "App preview", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647", ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u0627\u0644\u062a\u0637\u0628\u064a\u0642" }[lang];
