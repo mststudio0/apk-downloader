@@ -1287,9 +1287,11 @@ async function fetchShotsFromPlay(env, pkg, icon) {
     // real screenshots carry size params: =w480-h960 (portrait) or =w526-h296 (landscape) — icons/PEGI are s*/w96-h32
     const seen = new Set();
     const out = [];
+    const iconBases = new Set();
+    for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=(s[0-9]+|w(96|48)-h(32|16))/g)) iconBases.add(m[1]); // bases displayed as icon/PEGI anywhere on the page are never screenshots
     for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=w(480-h960|1052-h592|526-h296|240-h480)/g)) {
       const base = m[1];
-      if (seen.has(base)) continue;
+      if (iconBases.has(base) || seen.has(base)) continue;
       seen.add(base);
       const isLandscape = m[2] === "526-h296" || m[2] === "1052-h592";
       out.push("https://play-lh.googleusercontent.com/" + base + "=" + (isLandscape ? "w526-h296" : "w480-h960"));
