@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1279,6 +1279,25 @@ async function groqArticle(env, app, shots) {
   if (Object.keys(good).length < 2) throw new Error("article incomplete");
   return good;
 }
+async function fetchShotsFromPlay(env, pkg, icon) {
+  try {
+    const r = await fetch("https://play.google.com/store/apps/details?id=" + encodeURIComponent(pkg) + "&hl=en", { headers: { "user-agent": "Mozilla/5.0", "accept-language": "en-US,en" } });
+    if (r.status !== 200) return [];
+    const html = await r.text();
+    const seen = new Set();
+    if (icon) seen.add(String(icon).split("=")[0]);
+    const out = [];
+    for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+/g)) {
+      const u = m[0];
+      if (!seen.has(u)) { seen.add(u); out.push(u); }
+      if (out.length >= 6) break;
+    }
+    if (out.length && env.DB) {
+      await env.DB.prepare("UPDATE apps SET shots = ?1 WHERE pkg = ?2").bind(JSON.stringify(out), pkg).run();
+    }
+    return out;
+  } catch { return []; }
+}
 async function dailyArticle(env, ctx, force) {
   if (!env.DB || !env.GROQ_API_KEY) return;
   try {
@@ -1294,6 +1313,7 @@ async function dailyArticle(env, ctx, force) {
     if (!pick) return;
     let shots = [];
     try { shots = JSON.parse(pick.shots || "[]").slice(0, 6); } catch {}
+    if (!shots.length) { shots = await fetchShotsFromPlay(env, pick.pkg, pick.icon); } // one-time fill — app page gets the screenshots too
     try {
       const good = await groqArticle(env, pick, shots);
       await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO UPDATE SET body = excluded.body, created_at = excluded.created_at")
