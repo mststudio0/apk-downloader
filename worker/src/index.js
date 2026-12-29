@@ -1305,7 +1305,7 @@ async function fetchShotsFromPlay(env, pkg, icon) {
     }
     const good6 = out.length > 1 ? out.slice(1, 7) : out; // drop shot #1 (branding/splash) per user decision
     if (good6.length && env.DB) {
-      await env.DB.prepare("UPDATE apps SET shots = ?1 WHERE pkg = ?2").bind(JSON.stringify(good6), pkg).run();
+      await env.DB.prepare("UPDATE apps SET shots = ?1 WHERE pkg = ?2").bind(JSON.stringify(["V2"].concat(good6)), pkg).run();
       try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots', 'ok', ?2)").bind(Date.now(), pkg + " " + good6.length).run(); } catch {}
     }
     return good6;
@@ -1406,8 +1406,9 @@ async function handleArticlePage(pkg, url, env, ctx, lang) {
   let shotsRaw = ap ? ap.shots : null;
   let stored = []; try { stored = JSON.parse(shotsRaw || "[]"); } catch {}
   const GOOD_SHOT = /^https:\/\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+=w(480-h960|526-h296)$/;
-  const good = stored.filter(u => GOOD_SHOT.test(u));
-  if (good.length < 2) { const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null); if (got.length >= 2) { shotsRaw = JSON.stringify(got); ap = ap || { name: null, icon: null }; } } // fill/refetch when missing or stale (icon/PEGI era) — one-time per app, no Groq cost
+  const marked = Array.isArray(stored) && stored[0] === "V2"; // V2 = extracted AFTER icon/PEGI/branding filters
+  const good = (marked ? stored.slice(1) : stored).filter(u => GOOD_SHOT.test(u));
+  if (good.length < 2) { const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null); if (got.length >= 2) shotsRaw = JSON.stringify(got); } // stale V1 lists (contain logo/PEGI) are refetched once
   return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 async function handleArticleList(env, ctx, lang) {
@@ -1682,7 +1683,7 @@ function renderRich(info, lang) {
   }
   if (shots) {
     try {
-      const list = JSON.parse(shots).slice(0, 6);
+      const list = JSON.parse(shots).filter(u => typeof u === "string" && u.indexOf("http") === 0).slice(0, 6);
       if (list.length) {
         const t = lang === "fa" ? "اسکرین‌شات‌ها" : lang === "ar" ? "لقطات الشاشة" : "Screenshots";
         out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">\n`;
