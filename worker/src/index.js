@@ -109,6 +109,7 @@ export default {
     }
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
+    if (url.pathname === "/api/articlenow") { try { await dailyArticle(env, ctx); } catch {} return json({ ok: true, msg: "article attempt done - check /api/health and /guides/apps" }); }
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
       let log = null;
