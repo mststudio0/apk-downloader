@@ -109,7 +109,7 @@ export default {
     }
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
-    if (url.pathname === "/api/articlenow") { try { await dailyArticle(env, ctx); } catch {} return json({ ok: true, msg: "article attempt done - check /api/health and /guides/apps" }); }
+    if (url.pathname === "/api/articlenow") { try { await dailyArticle(env, ctx, true); } catch {} return json({ ok: true, msg: "article attempt done - check /api/health and /guides/apps" }); }
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
       let log = null;
@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1279,13 +1279,13 @@ async function groqArticle(env, app, shots) {
   if (Object.keys(good).length < 2) throw new Error("article incomplete");
   return good;
 }
-async function dailyArticle(env, ctx) {
+async function dailyArticle(env, ctx, force) {
   if (!env.DB || !env.GROQ_API_KEY) return;
   try {
     await ensureSchema(env);
     const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
     const done = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles WHERE created_at >= ?1").bind(dayStart.getTime()).first();
-    if ((done.results?.[0]?.n || 0) > 0) return;
+    if (!force && (done.results?.[0]?.n || 0) > 0) return;
     // max 3 tries/day (each failed try may cost one Groq call)
     const tk = "art_tries_" + new Date().toISOString().slice(0, 10);
     const tr = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1").bind(tk).first();
