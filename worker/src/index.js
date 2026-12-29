@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1389,8 +1389,11 @@ async function handleArticlePage(pkg, url, env, ctx, lang) {
   const row = await env.DB.prepare("SELECT body FROM articles WHERE pkg = ?1").bind(pkg).first();
   if (!row || !row.body) return new Response("Not found", { status: 404 });
   let art; try { art = JSON.parse(row.body); } catch { return new Response("Not found", { status: 404 }); }
-  const ap = await env.DB.prepare("SELECT name, icon, shots FROM apps WHERE pkg = ?1").bind(pkg).first();
-  return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, (ap ? ap.shots : null), ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+  let ap = await env.DB.prepare("SELECT name, icon, shots FROM apps WHERE pkg = ?1").bind(pkg).first();
+  let shotsRaw = ap ? ap.shots : null;
+  let shotsLen = 0; try { shotsLen = JSON.parse(shotsRaw || "[]").length; } catch {}
+  if (!shotsLen) { const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null); if (got.length) { shotsRaw = JSON.stringify(got); ap = ap || { name: null, icon: null }; } } // one-time fill on first visit — no Groq cost
+  return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 async function handleArticleList(env, ctx, lang) {
   if (!env.DB) return new Response("Not found", { status: 404 });
