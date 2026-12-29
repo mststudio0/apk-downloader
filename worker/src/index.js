@@ -65,7 +65,7 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
-    const _h = new Date().getUTCHours(); if (_h >= 5 && _h % 2 === 1) await dailyArticle(env, ctx); // article only on ODD hours (even hours are at the 50-subrequest edge); max 3 tries/day
+        if (controller.cron === "0 9 * * *") { await dailyArticle(env, ctx); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
   },
   async fetch(request, env, ctx) {
     try {
@@ -162,7 +162,7 @@ async function probePlay(pkg) {
       shots = [];
       for (const u of urls) {
         if (!seen.has(u)) { seen.add(u); shots.push(u); }
-        if (shots.length >= 4) break;
+        if (shots.length >= 8) break;
       }
       shots = shots.length ? JSON.stringify(shots) : null;
     } catch { shots = null; }
@@ -1247,12 +1247,12 @@ async function groqArticle(env, app, shots) {
     "App: name=" + app.name + "; package=" + app.pkg + "; category=" + (app.cat || "unknown") + ". " +
     "Official Google Play description (reference only, DO NOT copy): " + String(app.full || app.desc || "").slice(0, 1000) + "\n" +
     "Available REAL app screenshots (marketing images from Google Play), numbered: " +
-    "1=" + shots[0] + " 2=" + (shots[1]||"-") + " 3=" + (shots[2]||"-") + " 4=" + (shots[3]||"-") + "\n" +
+    "1=" + shots[0] + " 2=" + (shots[1]||"-") + " 3=" + (shots[2]||"-") + " 4=" + (shots[3]||"-") + " 5=" + (shots[4]||"-") + " 6=" + (shots[5]||"-") + "\n" +
     "Write ONE one-page beginner tutorial per language (en/fa/ar) explaining how to use the main sections/features of this app, step by step, in a practical friendly tone. " +
-    "If a section clearly relates to one of the numbered screenshots, add \"img\": <1-4> to that section; if none fits, omit img. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
+    "If a section clearly relates to one of the numbered screenshots, add \"img\": <1-6> to that section; if none fits, omit img. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
     "Rules: native rewriting per language (NOT a translation); 4 to 6 short sections; each section = a short heading (max 8 words) + 2-3 sentences; " +
     "naturally include a latest-version keyword per language (English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f; Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631); " + +
-    "in fa and ar also use the common native spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 / \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 / \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) plus the Latin name; " +
+    "in fa and ar also use the common native spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 / \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 / \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) plus the Latin name; spell names EXACTLY as users commonly write them (YouCut = \u06cc\u0648\u06a9\u0627\u062a, not \u06cc\u0648\u062a\u06a9\u0627\u062a); if unsure of the correct native spelling, do NOT guess - keep the Latin name instead; " +
     "facts only from the data above; no invented features; plain text (no markdown, no links). " +
     'Return ONLY JSON: {"en":{"t":"title","p":[{"h":"heading","x":"paragraph","img":1}...]},"fa":{...},"ar":{...}}';
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -1294,7 +1294,7 @@ async function dailyArticle(env, ctx) {
     const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off).first();
     if (!pick) return;
     let shots = [];
-    try { shots = JSON.parse(pick.shots || "[]").slice(0, 4); } catch {}
+    try { shots = JSON.parse(pick.shots || "[]").slice(0, 6); } catch {}
     try {
       const good = await groqArticle(env, pick, shots);
       await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO NOTHING")
@@ -1315,7 +1315,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
   const canon = "https://apkha.ir" + (lang === "en" ? "" : "/" + lang) + "/guides/apps/" + pkg;
   const img = icon || "/assets/og.png";
   let shots = [];
-  try { shots = JSON.parse(shotsRaw || "[]").slice(0, 4); } catch {}
+  try { shots = JSON.parse(shotsRaw || "[]").slice(0, 6); } catch {}
   const altLabel = { en: "Preview of " + (appName || pkg) + " app", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647 " + (appName || pkg), ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u062a\u0637\u0628\u064a\u0642 " + (appName || pkg) }[lang];
   const shot = (n, h) => shots && shots[n - 1] ? `<img src="${esc(shots[n - 1])}" alt="${esc(altLabel + " - " + h)}" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:340px;border-radius:12px;display:block;margin:10px auto 4px">` : "";
   const cap = { en: "App preview", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647", ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u0627\u0644\u062a\u0637\u0628\u064a\u0642" }[lang];
@@ -1411,7 +1411,7 @@ async function groqStory(env, info, onlyLang) {
     "1) Native rewriting per language - NOT a translation of the description or of the other languages. " +
     "2) Naturally include high-intent search keywords: English: \"{Name} APK download\", \"download {Name} for Android\"; Persian: \"دانلود {Name}\", \"دانلود {Name} برای اندروید\", \"{Name} APK\"; Arabic: \"تحميل {Name}\", \"تحميل {Name} للاندرويد\". " +
     "2a) Naturally include a latest-version phrase in each language: English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f (the file version above is always the newest available); Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631 or \u0622\u062e\u0631 \u0646\u0633\u062e\u0629. " +
-    "2b) In the Persian text also use the common Persian spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 for KuCoin, \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 for Instagram) at least once, plus the Latin name at least once. In the Arabic text use the common Arabic spelling (e.g. \u0643\u0648\u064a\u0643\u0648\u064a\u0646, \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) at least once, plus the Latin name. If no established native spelling exists, use a natural phrase like \u0627\u067e\u0644\u06cc\u06a9\u06cc\u0634\u0646 {Name} / \u062a\u0637\u0628\u064a\u0642 {Name}. " +
+    "2b) In the Persian text also use the common Persian spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 for KuCoin, \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 for Instagram) at least once, plus the Latin name at least once. In the Arabic text use the common Arabic spelling (e.g. \u0643\u0648\u064a\u0643\u0648\u064a\u0646, \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) at least once, plus the Latin name. Spell names EXACTLY as users commonly write them (YouCut = \u06cc\u0648\u06a9\u0627\u062a, not \u06cc\u0648\u062a\u06a9\u0627\u062a); if unsure of the correct native spelling, do NOT guess - keep the Latin name instead. If no established native spelling exists, use a natural phrase like \u0627\u067e\u0644\u06cc\u06a9\u06cc\u0634\u0646 {Name} / \u062a\u0637\u0628\u064a\u0642 {Name}. " +
     "3) Mention it is free, official and installs without a VPN or Google account (Persian and Arabic only). " +
     "4) Facts only from the data above; no invented features. 5) Plain text, no headings, no markdown. " +
     'Return ONLY JSON: {"en":"...","fa":"...","ar":"..."}';
@@ -1635,7 +1635,7 @@ function renderRich(info, lang) {
   }
   if (shots) {
     try {
-      const list = JSON.parse(shots).slice(0, 4);
+      const list = JSON.parse(shots).slice(0, 6);
       if (list.length) {
         const t = lang === "fa" ? "اسکرین‌شات‌ها" : lang === "ar" ? "لقطات الشاشة" : "Screenshots";
         out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">\n`;
