@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1249,9 +1249,10 @@ async function groqArticle(env, app, shots) {
     "Official Google Play description (reference only, DO NOT copy): " + String(app.full || app.desc || "").slice(0, 1000) + "\n" +
     "Available REAL app screenshots (marketing images from Google Play), numbered: " +
     "1=" + shots[0] + " 2=" + (shots[1]||"-") + " 3=" + (shots[2]||"-") + " 4=" + (shots[3]||"-") + " 5=" + (shots[4]||"-") + " 6=" + (shots[5]||"-") + "\n" +
-    "Write ONE one-page beginner tutorial per language (en/fa/ar) explaining how to use the main sections/features of this app, step by step, in a practical friendly tone. " +
-    "If a section clearly relates to one of the numbered screenshots, add \"img\": <1-6> to that section; if none fits, omit img. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
-    "Rules: native rewriting per language (NOT a translation); 4 to 6 short sections; each section = a short heading (max 8 words) + 2-3 sentences; " +
+    "Write ONE COMPLETE beginner tutorial per language (en/fa/ar) covering EVERY major part of this app: its main tabs, screens, settings and key features - ONE section per part. " +
+    "For EACH part explain: what it is for + step-by-step how a total beginner uses it (practical, friendly tone, like a real user guide). " +
+    "IMPORTANT: add \"img\": <1-6> to almost EVERY section - pick the closest numbered screenshot; omit img only for a truly unrelated section. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
+    "Rules: native rewriting per language (NOT a translation); 8 to 12 sections total per language; each section = a short heading (max 8 words) + 3-4 sentences; " +
     "naturally include a latest-version keyword per language (English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f; Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631); " + +
     "in fa and ar also use the common native spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 / \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 / \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) plus the Latin name; spell names EXACTLY as users commonly write them (YouCut = \u06cc\u0648\u06a9\u0627\u062a, not \u06cc\u0648\u062a\u06a9\u0627\u062a); if unsure of the correct native spelling, do NOT guess - keep the Latin name instead; " +
     "facts only from the data above; no invented features; plain text (no markdown, no links). " +
@@ -1259,7 +1260,7 @@ async function groqArticle(env, app, shots) {
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "authorization": "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" },
-    body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 3072, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
+    body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.7, max_tokens: 8192, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
   });
   if (r.status === 429) throw new Error("groq 429");
   if (!r.ok) throw new Error("groq HTTP " + r.status);
@@ -1273,7 +1274,7 @@ async function groqArticle(env, app, shots) {
   for (const l of ["en", "fa", "ar"]) {
     const v = o[l];
     const len = v && typeof v.t === "string" && Array.isArray(v.p) ? v.p.map(x => (x.h || "") + (x.x || "")).join("").length : 0;
-    if (v && typeof v.t === "string" && len > 300) good[l] = { t: v.t.trim(), p: v.p.filter(x => x && x.h && x.x).slice(0, 8).map(x => ({ h: x.h, x: x.x, img: (x.img >= 1 && x.img <= shots.length) ? Math.round(x.img) : 0 })) };
+    if (v && typeof v.t === "string" && len > 300) good[l] = { t: v.t.trim(), p: v.p.filter(x => x && x.h && x.x).slice(0, 14).map(x => ({ h: x.h, x: x.x, img: (x.img >= 1 && x.img <= shots.length) ? Math.round(x.img) : 0 })) };
   }
   if (Object.keys(good).length < 2) throw new Error("article incomplete");
   return good;
@@ -1292,13 +1293,13 @@ async function dailyArticle(env, ctx) {
     await env.DB.prepare("INSERT INTO usage_counters (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1").bind(tk).run();
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles").first();
     const off = cnt.results?.[0]?.n || 0;
-    const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off).first();
+    const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL AND pkg NOT IN (SELECT pkg FROM articles WHERE created_at >= ?2) ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off, Date.now() - 3 * 86400000).first();
     if (!pick) return;
     let shots = [];
     try { shots = JSON.parse(pick.shots || "[]").slice(0, 6); } catch {}
     try {
       const good = await groqArticle(env, pick, shots);
-      await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO NOTHING")
+      await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO UPDATE SET body = excluded.body, created_at = excluded.created_at")
         .bind(pick.pkg, JSON.stringify(good), Date.now()).run();
       await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'ok', ?2)").bind(Date.now(), pick.pkg).run();
     } catch (e) {
