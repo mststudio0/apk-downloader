@@ -1284,12 +1284,15 @@ async function fetchShotsFromPlay(env, pkg, icon) {
     const r = await fetch("https://play.google.com/store/apps/details?id=" + encodeURIComponent(pkg) + "&hl=en", { headers: { "user-agent": "Mozilla/5.0", "accept-language": "en-US,en" } });
     if (r.status !== 200) { try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots', 'fail', ?2)").bind(Date.now(), "play HTTP " + r.status).run(); } catch {} return []; }
     const html = await r.text();
+    // real screenshots carry size params: =w480-h960 (portrait) or =w526-h296 (landscape) — icons/PEGI are s*/w96-h32
     const seen = new Set();
-    if (icon) seen.add(String(icon).split("=")[0]);
     const out = [];
-    for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+/g)) {
-      const u = m[0];
-      if (!seen.has(u)) { seen.add(u); out.push(u); }
+    for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=w(480-h960|1052-h592|526-h296|240-h480)/g)) {
+      const base = m[1];
+      if (seen.has(base)) continue;
+      seen.add(base);
+      const isLandscape = m[2] === "526-h296" || m[2] === "1052-h592";
+      out.push("https://play-lh.googleusercontent.com/" + base + "=" + (isLandscape ? "w526-h296" : "w480-h960"));
       if (out.length >= 6) break;
     }
     if (out.length && env.DB) {
@@ -1391,8 +1394,10 @@ async function handleArticlePage(pkg, url, env, ctx, lang) {
   let art; try { art = JSON.parse(row.body); } catch { return new Response("Not found", { status: 404 }); }
   let ap = await env.DB.prepare("SELECT name, icon, shots FROM apps WHERE pkg = ?1").bind(pkg).first();
   let shotsRaw = ap ? ap.shots : null;
-  let shotsLen = 0; try { shotsLen = JSON.parse(shotsRaw || "[]").length; } catch {}
-  if (!shotsLen) { const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null); if (got.length) { shotsRaw = JSON.stringify(got); ap = ap || { name: null, icon: null }; } } // one-time fill on first visit — no Groq cost
+  let stored = []; try { stored = JSON.parse(shotsRaw || "[]"); } catch {}
+  const GOOD_SHOT = /^https:\/\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+=w(480-h960|526-h296)$/;
+  const good = stored.filter(u => GOOD_SHOT.test(u));
+  if (good.length < 2) { const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null); if (got.length >= 2) { shotsRaw = JSON.stringify(got); ap = ap || { name: null, icon: null }; } } // fill/refetch when missing or stale (icon/PEGI era) — one-time per app, no Groq cost
   return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 async function handleArticleList(env, ctx, lang) {
