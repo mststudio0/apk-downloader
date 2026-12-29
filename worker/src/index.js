@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v50000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1282,7 +1282,7 @@ async function groqArticle(env, app, shots) {
 async function fetchShotsFromPlay(env, pkg, icon) {
   try {
     const r = await fetch("https://play.google.com/store/apps/details?id=" + encodeURIComponent(pkg) + "&hl=en", { headers: { "user-agent": "Mozilla/5.0", "accept-language": "en-US,en" } });
-    if (r.status !== 200) return [];
+    if (r.status !== 200) { try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots', 'fail', ?2)").bind(Date.now(), "play HTTP " + r.status).run(); } catch {} return []; }
     const html = await r.text();
     const seen = new Set();
     if (icon) seen.add(String(icon).split("=")[0]);
@@ -1294,6 +1294,7 @@ async function fetchShotsFromPlay(env, pkg, icon) {
     }
     if (out.length && env.DB) {
       await env.DB.prepare("UPDATE apps SET shots = ?1 WHERE pkg = ?2").bind(JSON.stringify(out), pkg).run();
+      try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots', 'ok', ?2)").bind(Date.now(), pkg + " " + out.length).run(); } catch {}
     }
     return out;
   } catch { return []; }
