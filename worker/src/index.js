@@ -191,7 +191,7 @@ async function handleResolve(request, url, env, ctx) {
   if (!PKG_RE.test(pkg)) return json({ ok: false, error: "Invalid package name. Example: com.whatsapp" }, 400);
 
   const cache = cache_();
-  const cacheKey = new Request(`https://cache.local/resolve/v5000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
+  const cacheKey = new Request(`https://cache.local/resolve/v500000000000000000000000000000000000000000000000000000000000/${pkg}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit && !debug) return json({ ...(await hit.json()), cached: true });
 
@@ -1286,11 +1286,8 @@ async function dailyArticle(env, ctx, force) {
     const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
     const done = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles WHERE created_at >= ?1").bind(dayStart.getTime()).first();
     if (!force && (done.results?.[0]?.n || 0) > 0) return;
-    // max 3 tries/day (each failed try may cost one Groq call)
-    const tk = "art_tries_" + new Date().toISOString().slice(0, 10);
-    const tr = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1").bind(tk).first();
-    if ((tr?.n || 0) >= 3) return;
-    await env.DB.prepare("INSERT INTO usage_counters (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1").bind(tk).run();
+    const fr = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1").bind("art_fails_" + new Date().toISOString().slice(0, 10)).first();
+    if ((fr?.n || 0) >= 3) return; // max 3 FAILED attempts/day (each may cost a Groq call); successes are free
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles").first();
     const off = cnt.results?.[0]?.n || 0;
     const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL AND pkg NOT IN (SELECT pkg FROM articles WHERE created_at >= ?2) ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off, Date.now() - 3 * 86400000).first();
@@ -1303,6 +1300,7 @@ async function dailyArticle(env, ctx, force) {
         .bind(pick.pkg, JSON.stringify(good), Date.now()).run();
       await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'ok', ?2)").bind(Date.now(), pick.pkg).run();
     } catch (e) {
+      await env.DB.prepare("INSERT INTO usage_counters (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1").bind("art_fails_" + new Date().toISOString().slice(0, 10)).run();
       await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'fail', ?2)").bind(Date.now(), String(e && e.message || e).slice(0, 120)).run();
     }
   } catch (e) {
