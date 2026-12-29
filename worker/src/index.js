@@ -156,16 +156,20 @@ async function probePlay(pkg) {
     } catch { full = null; }
     let shots = null;
     try {
+      // real screenshots only: =w480-h960 / =w526-h296 — skip bases shown as icon/PEGI anywhere (=s*, =w96-h32)
+      const iconBases = new Set();
+      for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=(s[0-9]+|w(96|48)-h(32|16))/g)) iconBases.add(m[1]);
       const seen = new Set();
-      if (icon) seen.add(icon.split("=")[0]); // dedupe by base URL (icon has =w… suffix)
-      const urls = [...html.matchAll(/https:\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+/g)]
-        .map(m => m[0]);
-      shots = [];
-      for (const u of urls) {
-        if (!seen.has(u)) { seen.add(u); shots.push(u); }
-        if (shots.length >= 8) break;
+      const out = [];
+      for (const m of html.matchAll(/https:\/\/play-lh\.googleusercontent\.com\/([A-Za-z0-9_-]+)=w(480-h960|1052-h592|526-h296|240-h480)/g)) {
+        const base = m[1];
+        if (iconBases.has(base) || seen.has(base)) continue;
+        seen.add(base);
+        const isLandscape = m[2] === "526-h296" || m[2] === "1052-h592";
+        out.push("https://play-lh.googleusercontent.com/" + base + "=" + (isLandscape ? "w526-h296" : "w480-h960"));
+        if (out.length >= 8) break;
       }
-      shots = shots.length ? JSON.stringify(shots) : null;
+      shots = out.length ? JSON.stringify(out) : null;
     } catch { shots = null; }
     let dev = null;
     try {
