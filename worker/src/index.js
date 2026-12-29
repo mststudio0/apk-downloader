@@ -1408,7 +1408,11 @@ async function handleArticlePage(pkg, url, env, ctx, lang) {
   const GOOD_SHOT = /^https:\/\/play-lh\.googleusercontent\.com\/[A-Za-z0-9_-]+=w(480-h960|526-h296)$/;
   const marked = Array.isArray(stored) && stored[0] === "V2"; // V2 = extracted AFTER icon/PEGI/branding filters
   const good = (marked ? stored.slice(1) : stored).filter(u => GOOD_SHOT.test(u));
-  if (good.length < 2) { const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null); if (got.length >= 2) shotsRaw = JSON.stringify(got); } // stale V1 lists (contain logo/PEGI) are refetched once
+  if (!marked || good.length < 2) { // V1 lists ALWAYS refetch once (they may contain logo/branding even if format looks fine)
+    const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null);
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots-dbg', ?2, ?3)").bind(Date.now(), got.length >= 2 ? "refetched" : "refetch-empty", pkg + " marked=" + marked + " good=" + good.length + " got=" + got.length).run(); } catch {}
+    if (got.length >= 2) shotsRaw = JSON.stringify(got);
+  }
   return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 async function handleArticleList(env, ctx, lang) {
