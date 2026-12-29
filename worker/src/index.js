@@ -1350,6 +1350,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
   const img = icon || "/assets/og.png";
   let shots = [];
   try { shots = JSON.parse(shotsRaw || "[]").slice(0, 6); } catch {}
+  shots = shots.filter(u => typeof u === "string" && u.indexOf("http") === 0); // hard guard: only real URLs are images
   if (icon) { const ib = (String(icon).match(/googleusercontent\.com\/([A-Za-z0-9_-]+)/) || [])[1]; if (ib) shots = shots.filter(u => String(u).indexOf("/" + ib + "=") === -1); } // never show the app logo inside the gallery (small logo is already at the top of the page)
   const altLabel = { en: "Preview of " + (appName || pkg) + " app", fa: "\u0646\u0645\u0627\u06cc\u06cc \u0627\u0632 \u0628\u0631\u0646\u0627\u0645\u0647 " + (appName || pkg), ar: "\u0645\u0639\u0627\u064a\u0646\u0629 \u0645\u0646 \u062a\u0637\u0628\u064a\u0642 " + (appName || pkg) }[lang];
   const shot = (n, h) => shots && shots[n - 1] ? `<img src="${esc(shots[n - 1])}" alt="${esc(altLabel + " - " + h)}" referrerpolicy="no-referrer" loading="lazy" style="width:100%;max-width:340px;border-radius:12px;display:block;margin:10px auto 4px">` : "";
@@ -1412,6 +1413,8 @@ async function handleArticlePage(pkg, url, env, ctx, lang) {
     const got = await fetchShotsFromPlay(env, pkg, ap ? ap.icon : null);
     try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots-dbg', ?2, ?3)").bind(Date.now(), got.length >= 2 ? "refetched" : "refetch-empty", pkg + " marked=" + marked + " good=" + good.length + " got=" + got.length).run(); } catch {}
     if (got.length >= 2) shotsRaw = JSON.stringify(got);
+  } else {
+    shotsRaw = JSON.stringify(stored.slice(1)); // strip the V2 marker before rendering — marker is metadata, never an image
   }
   return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
