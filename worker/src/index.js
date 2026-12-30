@@ -766,9 +766,12 @@ async function backfillNativeNames(env, ctx) {
     const rows = (r.results || []).filter(x => x.name && x.name.length < 40);
     if (!rows.length) return;
     const list = rows.map(x => x.pkg + " = " + x.name).join("; ");
-    const prompt = "For each Android app below, give the name as it is ACTUALLY written in Persian (Farsi) and in Arabic. " +
-      "Rules: use the well-known native spelling (e.g. WhatsApp = واتساب / واتساب, Instagram = اینستاگرام / إنستغرام). " +
-      "If you are NOT sure of the correct native spelling, return the Latin name unchanged for that field. " +
+    const prompt = "For each Android app below, give the name as it is ACTUALLY written in Persian (Farsi) and in Arabic.\n" +
+      "STRICT SPELLING RULES:\n" +
+      "1. Use the spelling used by major reputable Persian/Arabic tech sites (like Digiato, Zoomit, Farsroid for Farsi; Tech-wd, عرابيا for Arabic).\n" +
+      "2. Known correct examples (copy these patterns exactly): WhatsApp = واتساب (fa) / واتساب (ar); Instagram = اینستاگرام / إنستغرام; Telegram = تلگرام / تلغرام; YouTube = یوتیوب / يوتيوب; YouCut = یوکات (fa) — NEVER یوت‌کات; Spotify = اسپاتیفای / سبوتيفاي; Canva = کانوا / كانفار.\n" +
+      "3. Do NOT guess or invent spellings. If you are not confident the native spelling is the well-known correct one, return the Latin name UNCHANGED for that field (Latin is always acceptable).\n" +
+      "4. Never split, shorten or paraphrase the name.\n" +
       "Apps: " + list + "\n" +
       'Return ONLY JSON: {"apps":[{"pkg":"...","fa":"...","ar":"..."}]}';
     const rr = await fetch("https://api.groq.com/openai/v1/chat/completions", {
