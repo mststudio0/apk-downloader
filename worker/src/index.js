@@ -871,12 +871,13 @@ async function handleFaAppPage(pkg, env, ctx) {
   const rel = await relatedHTML(env, info, "fa");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
-  const name = esc(info.name || pkg);
+  const nat = info.name_fa ? esc(info.name_fa) : null;
+  const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg); // نام بومی + لاتین — کلیدواژه دوگانه
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="fa" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
-<title>دانلود ${name} ${ver} APK اندروید با لینک مستقیم — نصب جدیدترین آپدیت | apkha.ir</title>
+<title>دانلود ${dn} ${ver} APK اندروید با لینک مستقیم — نصب جدیدترین آپدیت | apkha.ir</title>
 <meta name="description" content="دانلود مستقیم ${name} ${ver} APK (${type}${size ? "، " + esc(size) : ""}) برای اندروید بدون فیلترشکن از apkha.ir — آخرین نسخه، همیشه به‌روز.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="APKHA">
@@ -899,7 +900,7 @@ async function handleFaAppPage(pkg, env, ctx) {
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${name}" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "fa")}
-  <div><h1 style="font-size:20px;margin:0">دانلود ${name} برای اندروید با لینک مستقیم</h1>
+  <div><h1 style="font-size:20px;margin:0">دانلود ${dn} برای اندروید با لینک مستقیم</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · نسخه " + ver : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
@@ -1022,11 +1023,12 @@ async function handleArAppPage(pkg, env, ctx) {
   const rel = await relatedHTML(env, info, "ar");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
-  const name = esc(info.name || pkg);
+  const nat = info.name_ar ? esc(info.name_ar) : null;
+  const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg);
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="ar" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تحميل ${name} ${ver} APK للأندرويد برابط مباشر — أحدث تحديث | apkha.ir</title>
+<title>تحميل ${dn} ${ver} APK للأندرويد برابط مباشر — أحدث تحديث | apkha.ir</title>
 <meta name="description" content="تحميل مباشر ${name} ${ver} APK (${type}${size ? " — " + esc(size) : ""}) للأندرويد من apkha.ir بدون VPN — أحدث إصدار، محدَّث دائماً.">
 <link rel="canonical" href="https://apkha.ir/ar/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
