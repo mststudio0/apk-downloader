@@ -110,7 +110,7 @@ export default {
     }
     if (url.pathname === "/api/pdl") return handlePureDownload(request, url, env, ctx);
     if (url.pathname === "/api/download") return handlePlayDownload(request, url, env, ctx);
-    if (url.pathname === "/api/articlenow") { try { await dailyArticle(env, ctx, true); } catch {} return json({ ok: true, msg: "article attempt done - check /api/health and /guides/apps" }); }
+    if (url.pathname === "/api/articlenow") { const p = url.searchParams.get("pkg"); try { await dailyArticle(env, ctx, true, p ? decodeURIComponent(p) : null); } catch {} return json({ ok: true, msg: (p ? "rewrite attempt for " + p : "article attempt done") + " - check /api/health and /guides/apps" }); }
     if (url.pathname === "/api/health") {
       const pure = await sourceHealth(env, "apkpure");
       let log = null;
@@ -1360,7 +1360,7 @@ async function fetchShotsFromPlay(env, pkg, icon) {
     return good6;
   } catch { return []; }
 }
-async function dailyArticle(env, ctx, force) {
+async function dailyArticle(env, ctx, force, onlyPkg) {
   if (!env.DB || !env.GROQ_API_KEY) return;
   try {
     await ensureSchema(env);
@@ -1369,10 +1369,16 @@ async function dailyArticle(env, ctx, force) {
     if (!force && (done.results?.[0]?.n || 0) >= 2) return; // روزی ۲ مقاله (دو invocation کرون جدا، هرکدام با بودجه مستقل ۵۰)
     const fr = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1").bind("art_fails_" + new Date().toISOString().slice(0, 10)).first();
     if (!force && (fr?.n || 0) >= 3) return; // max 3 FAILED attempts/day for the AUTO cron; manual /api/articlenow (force) bypasses — user-initiated
+    let pick;
+    if (onlyPkg) { // بازنویسی اجباری مقالهٔ یک اپ مشخص (قفل روزانه دور زده می‌شود؛ مقالهٔ موجود UPDATE می‌شود نه حذف)
+      pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE pkg = ?1").bind(onlyPkg).first();
+      if (!pick) return;
+    } else {
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles").first();
     const off = cnt.results?.[0]?.n || 0;
-    const pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL AND pkg NOT IN (SELECT pkg FROM articles WHERE created_at >= ?2) ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off, Date.now() - 3 * 86400000).first();
+    pick = await env.DB.prepare("SELECT pkg, name, cat, full, desc, shots FROM apps WHERE size IS NOT NULL AND name IS NOT NULL AND pkg NOT IN (SELECT pkg FROM articles WHERE created_at >= ?2) ORDER BY updated_at DESC LIMIT 1 OFFSET ?1").bind(off, Date.now() - 3 * 86400000).first();
     if (!pick) return;
+    }
     let shots = [];
     try { shots = JSON.parse(pick.shots || "[]").slice(0, 6); } catch {}
     if (!shots.length) { shots = await fetchShotsFromPlay(env, pick.pkg, pick.icon); } // one-time fill — app page gets the screenshots too
