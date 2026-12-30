@@ -128,6 +128,7 @@
     show(html);
   }
 
+  if (!form || !input || !btn || !out) return; // صفحات بدون فرم دانلود (مثل فهرست راهنماها): بدون ترکیدن خارج شو تا listenerهای بعدی ثبت شوند
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     var pkg = parsePackage(input.value);
@@ -155,6 +156,7 @@
     form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit"));
   }
 })();
+
 
 /* 141: بستن کشوی منو با ضربه بیرون */
 document.addEventListener("click", function (e) {
