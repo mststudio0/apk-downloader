@@ -1209,15 +1209,15 @@ function menuHTML(lang) {
   const label = { en: "Menu", fa: "\u0645\u0646\u0648", ar: "\u0627\u0644\u0642\u0627\u0626\u0645\u0629" }[lang];
   return `<details class="burger" style="position:relative"><summary aria-label="${label}" style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:36px;height:34px;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;box-shadow:0 2px 8px rgba(20,40,80,.06);font-size:1.05rem">\u2261</summary><nav style="position:absolute;inset-inline-end:0;top:100%;background:#fff;border:1px solid var(--line,#e3e8ee);border-radius:10px;min-width:200px;box-shadow:0 10px 26px rgba(20,40,80,.14);z-index:60;display:flex;flex-direction:column">${items}</nav></details>`;
 }
-let _foot = { t: 0, data: null };
+let _foot = {};
 async function latestArticles(env, lang, n) {
   const now = Date.now();
-  if (_foot.data && now - _foot.t < 60000) return _foot.data.slice(0, n);
+  if (_foot[lang] && _foot[lang].t && now - _foot[lang].t < 60000) return _foot[lang].data.slice(0, n); // cache is PER-LANGUAGE (titles are translated per lang)
   try {
     await ensureSchema(env);
     const r = await env.DB.prepare("SELECT pkg, body FROM articles ORDER BY created_at DESC LIMIT 6").all();
     const out = (r.results || []).map(x => { try { const b = JSON.parse(x.body); return { pkg: x.pkg, t: (b[lang] && b[lang].t) || null }; } catch { return null; } }).filter(Boolean);
-    _foot = { t: now, data: out };
+    _foot[lang] = { t: now, data: out };
     return out.slice(0, n);
   } catch { return []; }
 }
