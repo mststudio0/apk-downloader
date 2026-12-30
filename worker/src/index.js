@@ -65,7 +65,8 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
-        if (controller.cron === "0 9 * * *") { await dailyArticle(env, ctx); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
+        if (controller.cron === "0 9 * * *") { await dailyArticle(env, ctx); return; }
+    if (controller.cron === "0 5,11,17,23 * * *") { await backfillVersions(env, ctx, 8); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
   },
   async fetch(request, env, ctx) {
     try {
@@ -758,6 +759,18 @@ async function nightlyDoctor(env, ctx) {
 }
 
 /** hourly: give queued "pending fetch" packages another shot */
+async function backfillVersions(env, ctx, limit) {
+  if (!env.DB) return;
+  try {
+    const r = await env.DB.prepare("SELECT pkg FROM apps WHERE version IS NULL OR size IS NULL ORDER BY updated_at DESC LIMIT ?1").bind(limit || 8).all();
+    for (const row of r.results || []) {
+      try {
+        const info = await getPureCached(env, ctx, row.pkg);
+        await upsertApp(env, { ...info, pkg: row.pkg }); // COALESCE fills only the NULL fields
+      } catch {}
+    }
+  } catch {}
+}
 async function retryFetchQueue(env, ctx) {
   if (!env.DB) return;
   try {
@@ -1653,7 +1666,7 @@ function renderInfoBox(info, lang) {
     ar: { title: "معلومات إضافية", version: "الإصدار", cat: "التصنيف", size: "الحجم", type: "نوع الملف", updated: "آخر تحديث", dev: "المطوّر", gp: "متوفر على جوجل بلاي", cur: "ar-EG" },
   }[lang];
   const rows = [];
-  if (info.version) rows.push([L.version, "v" + info.version]);
+  rows.push([L.version, info.version ? "v" + esc(info.version) : "—"]); // always show; backfill cron fills missing versions
   if (info.cat) rows.push([L.cat, catLangTitle(info.cat, lang)]);
   if (info.size) rows.push([L.size, fmtBytes(info.size)]);
   if (info.dev) rows.push([L.dev, info.dev]);
