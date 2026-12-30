@@ -65,7 +65,7 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
-        if (controller.cron === "0 9 * * *") { await dailyArticle(env, ctx); return; }
+        if (controller.cron === "0 9,21 * * *") { await dailyArticle(env, ctx); return; }
     if (controller.cron === "0 5,11,17,23 * * *") { await backfillVersions(env, ctx, 8); await backfillNativeNames(env, ctx); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
   },
   async fetch(request, env, ctx) {
@@ -1366,7 +1366,7 @@ async function dailyArticle(env, ctx, force) {
     await ensureSchema(env);
     const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
     const done = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles WHERE created_at >= ?1").bind(dayStart.getTime()).first();
-    if (!force && (done.results?.[0]?.n || 0) > 0) return;
+    if (!force && (done.results?.[0]?.n || 0) >= 2) return; // روزی ۲ مقاله (دو invocation کرون جدا، هرکدام با بودجه مستقل ۵۰)
     const fr = await env.DB.prepare("SELECT n FROM usage_counters WHERE k = ?1").bind("art_fails_" + new Date().toISOString().slice(0, 10)).first();
     if (!force && (fr?.n || 0) >= 3) return; // max 3 FAILED attempts/day for the AUTO cron; manual /api/articlenow (force) bypasses — user-initiated
     const cnt = await env.DB.prepare("SELECT COUNT(*) AS n FROM articles").first();
