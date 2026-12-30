@@ -1299,7 +1299,7 @@ const A_LANGS = {
 async function groqArticle(env, app, shots) {
   const prompt =
     "You are the SEO content writer for APKHA (apkha.ir), a trilingual APK download store for users in Iran. " +
-    "App: name=" + app.name + "; package=" + app.pkg + "; category=" + (app.cat || "unknown") + ". " +
+    "App: name=" + app.name + (app.version ? "; latest available version=" + app.version : "") + "; package=" + app.pkg + "; category=" + (app.cat || "unknown") + ". " +
     "Official Google Play description (reference only, DO NOT copy): " + String(app.full || app.desc || "").slice(0, 1000) + "\n" +
     "Available REAL app screenshots (marketing images from Google Play), numbered: " +
     "1=" + shots[0] + " 2=" + (shots[1]||"-") + " 3=" + (shots[2]||"-") + " 4=" + (shots[3]||"-") + " 5=" + (shots[4]||"-") + " 6=" + (shots[5]||"-") + "\n" +
@@ -1307,8 +1307,9 @@ async function groqArticle(env, app, shots) {
     "For EACH part explain: what it is for + step-by-step how a total beginner uses it (practical, friendly tone, like a real user guide). " +
     "IMPORTANT: add \"img\": <1-6> to almost EVERY section - pick the closest numbered screenshot; omit img only for a truly unrelated section. Do NOT claim the screenshot shows the exact screen you describe - it is illustrative. " +
     "Rules: native rewriting per language (NOT a translation); 8 to 12 sections total per language; each section = a short heading (max 8 words) + 3-4 sentences; " +
-    "naturally include a latest-version keyword per language (English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f; Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631); " + +
+    "naturally include a latest-version keyword per language (English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f; Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631); " +
     "in fa and ar also use the common native spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 / \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 / \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) plus the Latin name; spell names EXACTLY as users commonly write them (YouCut = \u06cc\u0648\u06a9\u0627\u062a, not \u06cc\u0648\u062a\u06a9\u0627\u062a); if unsure of the correct native spelling, do NOT guess - keep the Latin name instead; " +
+    "VERSION RULE: the version given above is the LATEST available version - write every instruction based on this version's current UI/features; do NOT describe outdated or removed menus; if unsure whether a feature exists in this version, describe it generally instead of inventing specific buttons. " +
     "facts only from the data above; no invented features; plain text (no markdown, no links). " +
     'Return ONLY JSON: {"en":{"t":"title","p":[{"h":"heading","x":"paragraph","img":1}...]},"fa":{...},"ar":{...}}';
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
