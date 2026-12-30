@@ -1924,9 +1924,12 @@ async function handleSearchPage(url, env, ctx) {
   if (env.DB && q) {
     await ensureSchema(env);
     const needle = q.toLowerCase();
+    // سه‌زبانه: name/pkg انگلیسی + متن بومی‌شده (story = fa/en/ar) + متن مقاله‌ها (عنوان‌های بومی)
     const r = await env.DB.prepare(
       `SELECT pkg, name, version, icon, size, type FROM apps
        WHERE instr(lower(name), ?1) > 0 OR instr(lower(pkg), ?1) > 0
+          OR instr(lower(coalesce(story, '')), ?1) > 0
+          OR pkg IN (SELECT pkg FROM articles WHERE instr(lower(body), ?1) > 0)
        ORDER BY updated_at DESC LIMIT 40`
     ).bind(needle).all();
     rows = r.results || [];
