@@ -66,7 +66,7 @@ export default {
       await retryFetchQueue(env, ctx);
     }
         if (controller.cron === "0 9 * * *") { await dailyArticle(env, ctx); return; }
-    if (controller.cron === "0 5,11,17,23 * * *") { await backfillVersions(env, ctx, 8); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
+    if (controller.cron === "0 5,11,17,23 * * *") { await backfillVersions(env, ctx, 8); await backfillNativeNames(env, ctx); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
   },
   async fetch(request, env, ctx) {
     try {
@@ -638,7 +638,7 @@ async function ensureSchema(env) {
   await ensureSchema._done;
   if (!ensureSchema._cat) {
     ensureSchema._cat = (async () => {
-      for (const col of ["cat", "desc", "shots", "full", "story", "dev"]) {
+      for (const col of ["cat", "desc", "shots", "full", "story", "dev", "name_fa", "name_ar"]) {
         try { await env.DB.prepare("ALTER TABLE apps ADD COLUMN " + col + " TEXT").run(); } catch {}
       }
     })();
@@ -759,6 +759,39 @@ async function nightlyDoctor(env, ctx) {
 }
 
 /** hourly: give queued "pending fetch" packages another shot */
+async function backfillNativeNames(env, ctx) {
+  if (!env.DB || !env.GROQ_API_KEY) return;
+  try {
+    const r = await env.DB.prepare("SELECT pkg, name FROM apps WHERE name_fa IS NULL LIMIT 40").all();
+    const rows = (r.results || []).filter(x => x.name && x.name.length < 40);
+    if (!rows.length) return;
+    const list = rows.map(x => x.pkg + " = " + x.name).join("; ");
+    const prompt = "For each Android app below, give the name as it is ACTUALLY written in Persian (Farsi) and in Arabic. " +
+      "Rules: use the well-known native spelling (e.g. WhatsApp = واتساب / واتساب, Instagram = اینستاگرام / إنستغرام). " +
+      "If you are NOT sure of the correct native spelling, return the Latin name unchanged for that field. " +
+      "Apps: " + list + "\n" +
+      'Return ONLY JSON: {"apps":[{"pkg":"...","fa":"...","ar":"..."}]}';
+    const rr = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { "authorization": "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ model: GROQ_MODEL, temperature: 0.2, max_tokens: 2048, response_format: { type: "json_object" }, messages: [{ role: "user", content: prompt }] })
+    });
+    if (!rr.ok) { const eb = await rr.text().catch(() => ""); throw new Error("groq HTTP " + rr.status + " " + String(eb).slice(0, 140)); }
+    const jj = await rr.json();
+    const txt = (jj.choices?.[0]?.message?.content || "").replace(/```json|```/g, "").trim();
+    const o = JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);
+    let done = 0;
+    for (const a of (o.apps || [])) {
+      if (!a.pkg || typeof a.fa !== "string" || typeof a.ar !== "string") continue;
+      await env.DB.prepare("UPDATE apps SET name_fa = ?1, name_ar = ?2 WHERE pkg = ?3")
+        .bind(a.fa.slice(0, 60), a.ar.slice(0, 60), a.pkg).run();
+      done++;
+    }
+    await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'natives', 'ok', ?2)").bind(Date.now(), done + "/" + rows.length).run();
+  } catch (e) {
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'natives', 'fail', ?2)").bind(Date.now(), String((e && e.message) || e).slice(0, 120)).run(); } catch {}
+  }
+}
 async function backfillVersions(env, ctx, limit) {
   if (!env.DB) return;
   try {
@@ -817,7 +850,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
+    info = { pkg, name: r.name, name_fa: r.name_fa, name_ar: r.name_ar, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
     ctx.waitUntil((async () => {
       try {
         if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
@@ -968,7 +1001,7 @@ async function handleArAppPage(pkg, env, ctx) {
   let info = null;
   const r = await env.DB.prepare("SELECT * FROM apps WHERE pkg = ?1").bind(pkg).first();
   if (r && r.name) {
-    info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
+    info = { pkg, name: r.name, name_fa: r.name_fa, name_ar: r.name_ar, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
     ctx.waitUntil((async () => {
       try {
         if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
@@ -1690,6 +1723,11 @@ function renderRich(info, lang) {
   }
   if (!story) story = appStory(lang, info || {});
   else story = [story];
+  // نام بومی کنار نام انگلیسی در خط اول توضیحات (سئوی دوزبانه): WhatsApp (واتساپ)
+  if (lang !== "en" && info && info.name && story.length && typeof story[0] === "string" && story[0].indexOf(info.name) !== -1) {
+    const nat = lang === "fa" ? info.name_fa : info.name_ar;
+    if (nat && nat !== info.name) story[0] = story[0].replace(info.name, info.name + " (" + nat + ")");
+  }
   if (story.length) {
     const t = lang === "fa" ? "درباره این اپلیکیشن" : lang === "ar" ? "عن هذا التطبيق" : "About this app";
     const ps = story.map(p => `<p style="line-height:1.9;color:var(--muted,#5c6b7f);font-size:14.5px;margin:0 0 10px">${esc(p)}</p>`).join("\n");
@@ -1731,7 +1769,7 @@ async function handleAppPage(pkg, env, ctx) {
         var info = { pkg, ...live };
       } catch { return new Response("Not found", { status: 404 }); }
     } else {
-      var info = { pkg, name: r.name, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
+      var info = { pkg, name: r.name, name_fa: r.name_fa, name_ar: r.name_ar, version: r.version, icon: r.icon, size: r.size, type: r.type, cat: r.cat, desc: r.desc, shots: r.shots, full: r.full, story: r.story, dev: r.dev, updated_at: r.updated_at };
       ctx.waitUntil((async () => {
       try {
         if (!r.full || !r.dev) { const play = await probePlayCached(env, ctx, pkg); if (play && (play.full || play.cat)) await env.DB.prepare("UPDATE apps SET full = COALESCE(?1, full), cat = COALESCE(?2, cat), desc = COALESCE(?3, desc), shots = COALESCE(?4, shots), dev = COALESCE(?5, dev) WHERE pkg = ?6").bind(play.full || null, play.cat || null, play.desc || null, play.shots || null, play.dev || null, pkg).run(); }
