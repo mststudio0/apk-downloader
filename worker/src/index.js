@@ -871,6 +871,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   const rel = await relatedHTML(env, info, "fa");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
+  const name = esc(info.name || pkg); // بازگردانی: قالب از ${name} استفاده می‌کند
   const nat = info.name_fa ? esc(info.name_fa) : null;
   const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg); // نام بومی + لاتین — کلیدواژه دوگانه
   const ver = esc(info.version || "");
@@ -1023,6 +1024,7 @@ async function handleArAppPage(pkg, env, ctx) {
   const rel = await relatedHTML(env, info, "ar");
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
+  const name = esc(info.name || pkg); // بازگردانی: قالب از ${name} استفاده می‌کند
   const nat = info.name_ar ? esc(info.name_ar) : null;
   const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg);
   const ver = esc(info.version || "");
