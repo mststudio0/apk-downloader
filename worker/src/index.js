@@ -1031,6 +1031,9 @@ async function handleArAppPage(pkg, env, ctx) {
   const html = `<!doctype html><html lang="ar" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>تحميل ${dn} ${ver} APK للأندرويد برابط مباشر — أحدث تحديث | apkha.ir</title>
+<meta property="og:title" content="تحميل ${dn} ${ver} APK للأندرويد — apkha.ir">
+<meta property="og:image" content="${esc(info.icon || "https://apkha.ir/assets/og.png")}">
+<meta name="twitter:card" content="summary">
 <meta name="description" content="تحميل مباشر ${name} ${ver} APK (${type}${size ? " — " + esc(size) : ""}) للأندرويد من apkha.ir بدون VPN — أحدث إصدار، محدَّث دائماً.">
 <link rel="canonical" href="https://apkha.ir/ar/apk/${esc(pkg)}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/apk/${esc(pkg)}">
@@ -1440,7 +1443,8 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName, nativeName) {
 <link rel="canonical" href="${canon}">
 <link rel="alternate" hreflang="en" href="https://apkha.ir/guides/apps/${pkg}"><link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/guides/apps/${pkg}"><link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/guides/apps/${pkg}"><link rel="alternate" hreflang="x-default" href="https://apkha.ir/guides/apps/${pkg}">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<meta property="og:title" content="${title}"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="${esc(altLabel)}"><meta property="og:type" content="article">
+<meta property="og:title" content="${title}"><meta property="og:image" content="${img}"><meta property="og:image:alt" content="${esc(altLabel)}"><meta property="og:type" content="article"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:image" content="${img}">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"${home === "/" ? "Home" : lang === "fa" ? "خانه" : "الرئيسية"}","item":"https://apkha.ir${home}"},{"@type":"ListItem","position":2,"name":"${esc(labelGuides)}","item":"https://apkha.ir${crumbGuides}"},{"@type":"ListItem","position":3,"name":"${esc(listLabel)}","item":"https://apkha.ir/${lang === "en" ? "" : lang + "/"}guides/apps"},{"@type":"ListItem","position":4,"name":"${title}","item":"${canon}"}]}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"${title}","inLanguage":"${lang}","image":"${img}","publisher":{"@type":"Organization","name":"APKHA"}}</script>
 <link rel="stylesheet" href="/assets/style.css"><style>.art-gal{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:4px 2px 10px;margin:6px 0 2px}.art-gal img{flex:0 0 72%;max-width:300px;height:auto;border-radius:14px;scroll-snap-align:center;border:1px solid var(--border,#ddd)}.art-gal::-webkit-scrollbar{display:none}</style></head>
 <body><main class="container">
@@ -1494,6 +1498,7 @@ async function handleArticleList(env, ctx, lang) {
     rows = (r.results || []).map(x => { try { const b = JSON.parse(x.body); const v = L.pick(b); return v && v.t ? { pkg: x.pkg, t: v.t } : null; } catch { return null; } }).filter(Boolean);
   } catch {}
   const items = rows.map(x => `<a class="g-item" href="${L.pre}/${x.pkg}"><b>${esc(x.t)}</b></a>`).join("\n");
+  const ilist = JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", "itemListElement": rows.slice(0, 20).map((x, i) => ({ "@type": "ListItem", "position": i + 1, "name": String(x.t || "").slice(0, 120), "url": "https://apkha.ir" + L.pre + "/" + x.pkg })) });
   const empty = { en: "New app guides are added every day — check back soon.", fa: "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0627\u067e\u200c\u0647\u0627 \u0647\u0631 \u0631\u0648\u0632 \u0627\u0636\u0627\u0641\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u2014 \u062f\u0648\u0628\u0627\u0631\u0647 \u0633\u0631 \u0628\u0632\u0646\u06cc\u062f.", ar: "\u062a\u064f\u0636\u0627\u0641 \u0623\u062f\u0644\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u0643\u0644 \u064a\u0648\u0645 \u2014 \u0639\u062f \u0644\u0644\u0632\u064a\u0627\u0631\u0629 \u0642\u0631\u064a\u0628\u064b\u0627." }[lang];
   const intro = { en: "Step-by-step app guides — how to use each app's sections and features, in your language.", fa: "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0642\u062f\u0645\u200c\u0628\u0647\u200c\u0642\u062f\u0645 \u0627\u067e\u200c\u0647\u0627 \u2014 \u06a9\u0627\u0631 \u0628\u0627 \u0628\u062e\u0634\u200c\u0647\u0627\u06cc \u0645\u062e\u062a\u0644\u0641 \u0647\u0631 \u0627\u067e\u060c \u0628\u0647 \u0632\u0628\u0627\u0646 \u0634\u0645\u0627.", ar: "\u0623\u062f\u0644\u0629 \u062e\u0637\u0648\u0629 \u0628\u062e\u0637\u0648\u0629 \u0644\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u2014 \u0643\u064a\u0641\u064a\u0629 \u0627\u0633\u062a\u062e\u062f\u0627\u0645 \u0643\u0644 \u062c\u0632\u0621 \u0645\u0646 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u060c \u0628\u0644\u063a\u062a\u0643." }[lang];
   const canon = "https://apkha.ir" + (lang === "en" ? "" : "/" + lang) + "/guides/apps";
@@ -1505,6 +1510,9 @@ async function handleArticleList(env, ctx, lang) {
 <meta name="description" content="${intro}">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="${canon}">
+<meta property="og:title" content="${L.list} — APKHA"><meta property="og:description" content="${intro}"><meta property="og:type" content="website"><meta property="og:url" content="${canon}"><meta property="og:image" content="https://apkha.ir/assets/og.png"><meta name="twitter:card" content="summary">
+<script type="application/ld+json">${ilist}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"${lang === "en" ? "Home" : lang === "fa" ? "خانه" : "الرئيسية"}","item":"https://apkha.ir${home}"},{"@type":"ListItem","position":2,"name":"${esc(L.crumb)}","item":"https://apkha.ir${crumbGuides}"},{"@type":"ListItem","position":3,"name":"${esc(L.list)}","item":"${canon}"}]}</script>
 <link rel="alternate" hreflang="en" href="https://apkha.ir/guides/apps"><link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/guides/apps"><link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/guides/apps"><link rel="alternate" hreflang="x-default" href="https://apkha.ir/guides/apps">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/style.css"></head>
@@ -1905,6 +1913,7 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <link rel="alternate" hreflang="fa" href="https://apkha.ir/fa/">
 <link rel="alternate" hreflang="ar" href="https://apkha.ir/ar/">
 <link rel="alternate" hreflang="x-default" href="https://apkha.ir/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"APKHA","alternateName":"apkha.ir","url":"https://apkha.ir/","inLanguage":["en","fa","ar"],"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://apkha.ir/search?q={search_term_string}"},"query-input":"required name=search_term_string"}}</script>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f172a">
