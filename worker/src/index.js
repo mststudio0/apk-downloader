@@ -902,7 +902,7 @@ ${breadcrumbHTML(info, "fa")}
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ دانلود مستقیم</a></p>` : `<p class="warn">⏳ این اپلیکیشن در حال آماده‌سازی است — موتور دانلود ما در حال دریافت فایل است. معمولاً طی چند ساعت آماده می‌شود؛ بعداً دوباره سر بزنید.</p>`}
 ${renderInfoBox(info, "fa")}${renderRich(info, "fa")}${guideHTML(info, "fa")}${rel}
 ${await footerHTML(env, "fa")}<p class="meta">رایگان · فایل رسمی · تحویل مستقیم از apkha.ir — بدون فیلترشکن</p>
-</main></body></html>`;
+<script src="/assets/app.js?v=120" defer></script></main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
 }
@@ -1047,7 +1047,7 @@ ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(p
 ${renderInfoBox(info, "ar")}${renderRich(info, "ar")}${guideHTML(info, "ar")}${rel}
 <p class="meta">مجاناً · ملف رسمي · التحميل مباشر من apkha.ir — دون VPN</p>
 ${await footerHTML(env, "ar")}<p class="meta" style="margin-top:20px"><a href="/ar/faq.html">الأسئلة الشائعة</a> · <a href="/ar/dmca.html">DMCA</a> · <a href="/ar/privacy.html">الخصوصية</a></p>
-</main></body></html>`;
+<script src="/assets/app.js?v=120" defer></script></main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
 }
