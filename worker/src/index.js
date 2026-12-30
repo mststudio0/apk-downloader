@@ -1814,7 +1814,7 @@ ${breadcrumbHTML(info, "en")}
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
 ${renderInfoBox(info, "en")}${renderRich(info, "en")}${guideHTML(info, "en")}${rel}
 ${await footerHTML(env, "en")}<p class="meta">Free · Official file · Direct download — served from apkha.ir</p>
-</main></body></html>`;
+<script src="/assets/app.js?v=120" defer></script></main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
 }
