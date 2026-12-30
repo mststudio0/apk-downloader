@@ -1974,15 +1974,29 @@ async function handleSearchPage(url, env, ctx) {
   if (env.DB && q) {
     await ensureSchema(env);
     const needle = q.toLowerCase();
-    // سه‌زبانه: name/pkg انگلیسی + متن بومی‌شده (story = fa/en/ar) + متن مقاله‌ها (عنوان‌های بومی)
-    const r = await env.DB.prepare(
+    // جستجوی دومرحله‌ای سه‌زبانه — جلوگیری از تطابق کاذب (مثل «واتساب» که فقط داخل توضیح اپ دیگری آمده)
+    // مرحله ۱: تطابق در خودِ نام‌ها (انگلیسی/فارسی/عربی) — اگر نتیجه داشت، فقط همان‌ها
+    const nq = await env.DB.prepare(
       `SELECT pkg, name, version, icon, size, type FROM apps
        WHERE instr(lower(name), ?1) > 0 OR instr(lower(pkg), ?1) > 0
-          OR instr(lower(coalesce(story, '')), ?1) > 0
-          OR pkg IN (SELECT pkg FROM articles WHERE instr(lower(body), ?1) > 0)
+          OR (name_fa IS NOT NULL AND instr(lower(name_fa), ?1) > 0)
+          OR (name_ar IS NOT NULL AND instr(lower(name_ar), ?1) > 0)
        ORDER BY updated_at DESC LIMIT 40`
     ).bind(needle).all();
-    rows = r.results || [];
+    rows = nq.results || [];
+    // مرحله ۲ (فقط اگر مرحله ۱ خالی بود): متن بومی اپ‌ها + متن مقاله‌ها؛ زودتر دیدنِ عبارت = مرتبط‌تر
+    if (!rows.length) {
+      const sq = await env.DB.prepare(
+        `SELECT pkg, name, version, icon, size, type,
+                min(coalesce(nullif(instr(lower(coalesce(story, '')), ?1), 0), 99999),
+                    coalesce(nullif((SELECT min(instr(lower(body), ?1)) FROM articles WHERE articles.pkg = apps.pkg AND instr(lower(body), ?1) > 0), 0), 99999)) AS pos
+         FROM apps
+         WHERE instr(lower(coalesce(story, '')), ?1) > 0
+            OR pkg IN (SELECT pkg FROM articles WHERE instr(lower(body), ?1) > 0)
+         ORDER BY pos ASC LIMIT 40`
+      ).bind(needle).all();
+      rows = sq.results || [];
+    }
   }
   const items = rows.map(x => `<li style="margin:10px 0">
     <a href="${prefix}/apk/${esc(x.pkg)}" style="display:flex;gap:10px;align-items:center;color:inherit;text-decoration:none">
