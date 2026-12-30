@@ -1257,8 +1257,8 @@ ${artsHtml ? `<div style="min-width:150px"><b style="font-size:14px">${artTitle}
 
 const A_LANGS = {
   en: { home: "/", pre: "/guides/apps", title: (n) => "How to use " + n + " — full guide", list: "App guides", crumb: "Guides", pick: (o) => o.en },
-  fa: { home: "/fa/", pre: "/fa/guides/apps", title: (n) => "راهنمای استفاده از " + n, list: "راهنمای اپ‌های معروف", crumb: "راهنماها", pick: (o) => o.fa },
-  ar: { home: "/ar/", pre: "/ar/guides/apps", title: (n) => "دليل استخدام " + n, list: "أدلة التطبيقات الشهيرة", crumb: "الأدلة", pick: (o) => o.ar }
+  fa: { home: "/fa/", pre: "/fa/guides/apps", title: (n) => "راهنمای استفاده از " + n, list: "راهنمای اپ‌ها", crumb: "راهنماها", pick: (o) => o.fa },
+  ar: { home: "/ar/", pre: "/ar/guides/apps", title: (n) => "دليل استخدام " + n, list: "أدلة التطبيقات", crumb: "الأدلة", pick: (o) => o.ar }
 };
 async function groqArticle(env, app, shots) {
   const prompt =
