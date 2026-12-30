@@ -1390,9 +1390,11 @@ async function dailyArticle(env, ctx, force) {
     try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'fail', ?2)").bind(Date.now(), String(e && e.message || e).slice(0, 120)).run(); } catch {}
   }
 }
-function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
+function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName, nativeName) {
+  const native = lang !== "en" && nativeName && appName && nativeName !== appName ? nativeName : null;
+  const nn = (s) => native && s && String(s).indexOf(appName) !== -1 ? String(s).replace(appName, native + " (" + appName + ")") : s; // نام بومی اول، لاتین داخل پرانتز — مثل «یوکات (YouCut)»
   const L = A_LANGS[lang];
-  const title = esc(L.pick(art) ? L.pick(art).t : L.title(esc(pkg)));
+  const title = esc(nn(L.pick(art) ? L.pick(art).t : L.title(esc(pkg))));
   const dir = lang === "en" ? "ltr" : "rtl";
   const home = L.home;
   const canon = "https://apkha.ir" + (lang === "en" ? "" : "/" + lang) + "/guides/apps/" + pkg;
@@ -1408,7 +1410,7 @@ function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName) {
   const pp = (L.pick(art).p || []);
   let galled = false;
   const secs = pp.map(s => {
-    const h = `<h3>${esc(s.h)}</h3><p>${esc(s.x)}</p>`;
+    const h = `<h3>${esc(nn(s.h))}</h3><p>${esc(nn(s.x))}</p>`; // هر عنوان/پاراگرافی که اسم لاتین دارد، بار اول نام بومی می‌گیرد
     if (!galled && pp.length) { galled = true; return h + gal; }
     return h;
   }).join("");
@@ -1465,7 +1467,7 @@ async function handleArticlePage(pkg, url, env, ctx, lang) {
   } else {
     shotsRaw = JSON.stringify(stored.slice(1)); // strip the V2 marker before rendering — marker is metadata, never an image
   }
-  return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+  return new Response(articleHTML(pkg, art, ap?.icon || null, lang, url, shotsRaw, ap?.name || null, lang === "fa" ? (ap?.name_fa || null) : lang === "ar" ? (ap?.name_ar || null) : null), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 async function handleArticleList(env, ctx, lang) {
   if (!env.DB) return new Response("Not found", { status: 404 });
@@ -1504,7 +1506,7 @@ ${items || `<p class="meta">${empty}</p>`}
 async function groqStory(env, info, onlyLang) {
   const prompt =
     "You are the SEO copywriter for APKHA (apkha.ir), a trilingual APK download store for users in Iran. " +
-    "App data: name=" + info.name + "; package=" + info.pkg + "; category=" + (info.cat || "unknown") +
+    "App data: name=" + info.name + (info.name_fa ? "; VERIFIED Persian name=" + info.name_fa : "") + (info.name_ar ? "; VERIFIED Arabic name=" + info.name_ar : "") + "; package=" + info.pkg + "; category=" + (info.cat || "unknown") +
     "; version=" + (info.version || "latest") + "; size=" + (info.size ? Math.round(info.size / 1048576) + " MB" : "unknown") +
     "; official Google Play description (reference only, DO NOT copy): " + String(info.full || info.desc || "").slice(0, 1200) + "\n" +
     (onlyLang ? "Write ONLY the " + onlyLang + " entry. " : "") +
@@ -1512,6 +1514,7 @@ async function groqStory(env, info, onlyLang) {
     "1) Native rewriting per language - NOT a translation of the description or of the other languages. " +
     "2) Naturally include high-intent search keywords: English: \"{Name} APK download\", \"download {Name} for Android\"; Persian: \"دانلود {Name}\", \"دانلود {Name} برای اندروید\", \"{Name} APK\"; Arabic: \"تحميل {Name}\", \"تحميل {Name} للاندرويد\". " +
     "2a) Naturally include a latest-version phrase in each language: English \"latest version\"; Persian \u0622\u062e\u0631\u06cc\u0646 \u0646\u0633\u062e\u0647 or \u0648\u0631\u0698\u0646 \u062c\u062f\u06cc\u062f (the file version above is always the newest available); Arabic \u0623\u062d\u062f\u062b \u0625\u0635\u062f\u0627\u0631 or \u0622\u062e\u0631 \u0646\u0633\u062e\u0629. " +
+    "2a0) If VERIFIED Persian/Arabic names are provided above, you MUST use exactly those (e.g. title like «راهنمای مبتدی یوکات (YouCut)») — never invent spellings. " +
     "2b) In the Persian text also use the common Persian spelling of the app name (e.g. \u06a9\u0648\u06a9\u0648\u06cc\u0646 for KuCoin, \u0627\u06cc\u0646\u0633\u062a\u0627\u06af\u0631\u0627\u0645 for Instagram) at least once, plus the Latin name at least once. In the Arabic text use the common Arabic spelling (e.g. \u0643\u0648\u064a\u0643\u0648\u064a\u0646, \u0625\u0646\u0633\u062a\u063a\u0631\u0627\u0645) at least once, plus the Latin name. Spell names EXACTLY as users commonly write them (YouCut = \u06cc\u0648\u06a9\u0627\u062a, not \u06cc\u0648\u062a\u06a9\u0627\u062a); if unsure of the correct native spelling, do NOT guess - keep the Latin name instead. If no established native spelling exists, use a natural phrase like \u0627\u067e\u0644\u06cc\u06a9\u06cc\u0634\u0646 {Name} / \u062a\u0637\u0628\u064a\u0642 {Name}. " +
     "3) Mention it is free, official and installs without a VPN or Google account (Persian and Arabic only). " +
     "4) Facts only from the data above; no invented features. 5) Plain text, no headings, no markdown. " +
