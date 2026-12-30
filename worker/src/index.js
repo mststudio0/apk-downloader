@@ -1821,7 +1821,7 @@ async function handleAppPage(pkg, env, ctx) {
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
 ${breadcrumbHTML(info, "en")}
-  <div><h1 style="font-size:20px;margin:0">${esc(info.name || pkg)}</h1>
+  <div><h1 style="font-size:20px;margin:0">Download ${esc(info.name || pkg)} APK for Android (Latest Version)</h1>
   <p class="meta" style="margin:6px 0 0">${esc(pkg)} · <span class="tag">${type}</span>${info.version ? " · v" + esc(info.version) : ""}${size ? " · " + esc(size) : ""}</p></div>
 </div>
 ${hasFile ? `<p style="margin:16px 0"><a class="dl-btn" href="/api/pdl?p=${esc(pkg)}">⬇ Download APK</a></p>` : `<p class="warn">⏳ This app is being prepared — our fetch engine is retrieving the file. It is usually ready within a few hours; please check back soon.</p>`}
