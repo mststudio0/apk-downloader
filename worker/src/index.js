@@ -1401,7 +1401,7 @@ ${secs}
 <p class="g-more"><a href="${{ en: "/apk/", fa: "/fa/apk/", ar: "/ar/apk/" }[lang]}${pkg}">${{ en: "Download " , fa: "\u0628\u0631\u0648 \u0628\u0647 \u062f\u0627\u0646\u0644\u0648\u062f ", ar: "\u0627\u0644\u062a\u0646\u0632\u064a\u0644 " }[lang]}${pkgNameOr(pkg)} \u2190</a></p>
 </article>
 <p class="meta">APKHA</p>
-</main><script src="/assets/app.js?v=119" defer></script></body></html>`;
+</main><script src="/assets/app.js?v=120" defer></script></body></html>`;
 }
 function pkgNameOr(pkg) { return esc(pkg); }
 function langSwitch(url, lang) {
@@ -1462,7 +1462,7 @@ async function handleArticleList(env, ctx, lang) {
 <h1 style="font-size:22px;margin:8px 0 4px">${L.list}</h1>
 <p class="meta">${intro}</p>
 ${items || `<p class="meta">${empty}</p>`}
-</main><script src="/assets/app.js?v=119" defer></script></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+</main><script src="/assets/app.js?v=120" defer></script></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 
 async function groqStory(env, info, onlyLang) {
@@ -1899,7 +1899,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
 </footer>
 <footer class="meta" style="margin:0 0 20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center" id="latarts"><span>${lang==="en"?"Latest app guides:":lang==="fa"?"آخرین راهنماهای اپ‌ها:":"أحدث الأدلة:"}</span>${artsSpan}</footer><footer style="display:none"><span id="yr"></span>
 </footer>
-<script src="/assets/app.js?v=119" defer></script>
+<script src="/assets/app.js?v=120" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=60" } });
