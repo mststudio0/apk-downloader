@@ -1895,7 +1895,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
   <a href="${lang==="en"?"/faq-en.html":lang==="fa"?"/faq.html":"/ar/faq.html"}">${lang==="en"?"FAQ":lang==="fa"?"سوالات متداول":"الأسئلة الشائعة"}</a>
   <a href="${lang==="en"?"/guides/en.html":lang==="fa"?"/guides/fa.html":"/guides/ar.html"}">${lang==="en"?"Guides":lang==="fa"?"راهنماها":"الأدلة"}</a>
   <a href="${lang==="en"?"/dmca.html":"/"+lang+"/dmca.html"}">DMCA</a>
-  <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":"حریم خصوصی"}</a>
+  <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":lang==="ar"?"سياسة الخصوصية":"حریم خصوصی"}</a>
 </footer>
 <footer class="meta" style="margin:0 0 20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center" id="latarts"><span>${lang==="en"?"Latest app guides:":lang==="fa"?"آخرین راهنماهای اپ‌ها:":"أحدث الأدلة:"}</span>${artsSpan}</footer><footer style="display:none"><span id="yr"></span>
 </footer>
