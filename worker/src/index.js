@@ -1935,9 +1935,9 @@ async function renderHomeShared(lang, env, ctx) {
   let apps = [], games = [];
   if (env.DB) {
     try {
-      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, cat, updated_at FROM apps WHERE size IS NOT NULL ORDER BY updated_at DESC LIMIT 24").all();
+      const r = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, cat, updated_at FROM apps WHERE size IS NOT NULL AND (cat IS NULL OR cat NOT LIKE 'GAME%') ORDER BY updated_at DESC LIMIT 24").all();
       apps = r.results || [];
-      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, cat FROM apps WHERE cat = 'GAME' AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
+      const g = await env.DB.prepare("SELECT pkg, name, version, icon, type, size, cat FROM apps WHERE cat LIKE 'GAME%' AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 12").all();
       games = g.results || [];
     } catch {}
   }
