@@ -1316,8 +1316,8 @@ async function latestArticles(env, lang, n) {
   if (_foot[lang] && _foot[lang].t && now - _foot[lang].t < 60000) return _foot[lang].data.slice(0, n); // cache is PER-LANGUAGE (titles are translated per lang)
   try {
     await ensureSchema(env);
-    const r = await env.DB.prepare("SELECT pkg, body FROM articles ORDER BY created_at DESC LIMIT 6").all();
-    const out = (r.results || []).map(x => { try { const b = JSON.parse(x.body); return { pkg: x.pkg, t: (b[lang] && b[lang].t) || null }; } catch { return null; } }).filter(Boolean);
+    const r = await env.DB.prepare("SELECT a.pkg, a.body, ap.icon AS icon, ap.name AS aname FROM articles a LEFT JOIN apps ap ON ap.pkg = a.pkg ORDER BY a.created_at DESC LIMIT 12").all();
+    const out = (r.results || []).map(x => { try { const b = JSON.parse(x.body); return { pkg: x.pkg, t: (b[lang] && b[lang].t) || null, icon: x.icon || null, aname: x.aname || null }; } catch { return null; } }).filter(Boolean);
     _foot[lang] = { t: now, data: out };
     return out.slice(0, n);
   } catch { return []; }
@@ -1945,6 +1945,8 @@ async function renderHomeShared(lang, env, ctx) {
     ${x.icon ? `<img src="${esc(x.icon)}" alt="${esc(x.name || x.pkg)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
     <b>${esc(x.name || x.pkg)}</b><small class="meta">${x.cat ? esc(catLangTitle(x.cat, lang)) : esc(x.pkg)}</small></a>`;
   const strip = (list) => list.map(card).join("");
+  const artsAll = await latestArticles(env, lang, 12);
+  const artsTitle = lang === "en" ? "📰 Latest guides" : lang === "fa" ? "📰 جدیدترین مقاله‌ها" : "📰 أحدث المقالات";
     const artsSpan = (await latestArticles(env, lang, 3)).map(a => `<a href="${lang==="en"?"/guides/apps/":"/"+lang+"/guides/apps/"}${a.pkg}" style="color:var(--accent);text-decoration:none">${esc(a.t)}</a>`).join(" · ") || `<span>${lang==="en"?"soon":lang==="fa"?"به‌زودی":"قريباً"}</span>`;
 const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2020,6 +2022,8 @@ ${popularChips(lang, apps)}
 <div dir="${L.dir}" style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin">${strip(apps) || `<p class="meta">${L.empty}</p>`}</div>
 ${games.length ? `<h2>${L.games}</h2>
 <div dir="${L.dir}" style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin">${strip(games)}</div>` : ""}
+${artsAll.length ? `<h2>${artsTitle}</h2>
+<div dir="${L.dir}" style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin">${artsAll.map(a => `<a class="store-card" href="${lang==="en"?"/guides/apps/":"/"+lang+"/guides/apps/"}${esc(a.pkg)}" style="flex-shrink:0;width:104px;min-width:104px;display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 8px">${a.icon ? `<img src="${esc(a.icon)}" alt="${esc(a.t || a.aname || a.pkg)}" referrerpolicy="no-referrer" loading="lazy" style="width:56px;height:56px;border-radius:12px" onerror="this.remove()">` : '<div class="ph" style="width:56px;height:56px"></div>'}<b style="font-size:12.5px;line-height:1.5">${esc(a.t || a.aname || a.pkg)}</b></a>`).join("")}</div>` : ""}
 <h2>${L.guides}</h2>
 <p class="meta" style="margin-top:4px">${L.guidesSub}</p>
 <div class="grid3" dir="${L.dir}">
