@@ -1941,7 +1941,7 @@ async function renderHomeShared(lang, env, ctx) {
       games = g.results || [];
     } catch {}
   }
-  const card = (x) => `<a class="store-card" href="${prefix}/apk/${esc(x.pkg)}">
+  const card = (x) => `<a class="store-card" href="${prefix}/apk/${esc(x.pkg)}" style="flex-shrink:0;width:104px;min-width:104px;display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 8px">
     ${x.icon ? `<img src="${esc(x.icon)}" alt="${esc(x.name || x.pkg)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
     <b>${esc(x.name || x.pkg)}</b><small class="meta">${x.cat ? esc(catLangTitle(x.cat, lang)) : esc(x.pkg)}</small></a>`;
   const strip = (list) => list.map(card).join("");
@@ -2017,9 +2017,9 @@ ${lang==="en"?`<p>APKHA is a <strong>free APK downloader for Android</strong> th
 </section>
 ${popularChips(lang, apps)}
 <h2>${L.newest}</h2>
-<div class="store-grid" dir="${L.dir}">${strip(apps) || `<p class="meta">${L.empty}</p>`}</div>
+<div dir="${L.dir}" style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin">${strip(apps) || `<p class="meta">${L.empty}</p>`}</div>
 ${games.length ? `<h2>${L.games}</h2>
-<div class="store-grid" dir="${L.dir}">${strip(games)}</div>` : ""}
+<div dir="${L.dir}" style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:thin">${strip(games)}</div>` : ""}
 <h2>${L.guides}</h2>
 <p class="meta" style="margin-top:4px">${L.guidesSub}</p>
 <div class="grid3" dir="${L.dir}">
