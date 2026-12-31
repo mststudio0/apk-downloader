@@ -59,6 +59,7 @@ export default {
     const cc = String(controller.cron || "").trim();
     if (cc === "30 9,21 * * *" || cc.startsWith("30 9,21 * * *,") || cc.endsWith(",30 9,21 * * *")) { await nightlyDoctor(env, ctx); await dailyArticle(env, ctx); return; }
     if (cc === "30 5,11,17,23 * * *" || cc.startsWith("30 5,11,17,23 * * *,") || cc.endsWith(",30 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillVersions(env, ctx, 8); await backfillNativeNames(env, ctx); return; }
+    if (cc === "20 5,11,17,23 * * *" || cc.startsWith("20 5,11,17,23 * * *,") || cc.endsWith(",20 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillShots(env, ctx, 8); return; }
     // hourly doctor + alternating heavy jobs (pure hourly hours only — 1,3,7,13,15,19 and even hours)
     await nightlyDoctor(env, ctx);
     const even = new Date().getUTCHours() % 2 === 0;
@@ -762,6 +763,25 @@ async function nightlyDoctor(env, ctx) {
 }
 
 /** hourly: give queued "pending fetch" packages another shot */
+async function backfillShots(env, ctx, limit) {
+  // درس ۱۹۶: اسکرین‌شات فقط برای اپ‌های مقاله‌دار پر می‌شد — این بک‌فیل اختصاصی
+  // در کرون مستقل (دقیقهٔ ۲۰، بودجهٔ جدا) همهٔ اپ‌ها را در چند چرخه پر می‌کند
+  if (!env.DB) return;
+  try {
+    const r = await env.DB.prepare("SELECT pkg, icon FROM apps WHERE (shots IS NULL OR shots = '[]' OR shots = '') AND size IS NOT NULL AND name IS NOT NULL ORDER BY updated_at DESC LIMIT ?1").bind(limit).all();
+    const rows = r.results || [];
+    let got = 0;
+    for (const row of rows) {
+      try {
+        const shots = await fetchShotsFromPlay(env, row.pkg, row.icon);
+        if (shots && shots.length) got++;
+      } catch {}
+    }
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots-bf', 'ok', ?2)").bind(Date.now(), got + "/" + rows.length).run(); } catch {}
+  } catch (e) {
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'shots-bf', 'fail', ?2)").bind(Date.now(), String((e && e.message) || e).slice(0, 120)).run(); } catch {}
+  }
+}
 async function backfillNativeNames(env, ctx) {
   if (!env.DB || !env.GROQ_API_KEY) return;
   try {
