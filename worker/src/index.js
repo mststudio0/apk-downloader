@@ -53,8 +53,13 @@ const COOLDOWN_MS = 60 * 60 * 1000;
 
 export default {
   async scheduled(controller, env, ctx) {
-    // nightly doctor runs every hour (cheap); heavy jobs alternate to stay
-    // under the 50-subrequest limit
+    // ⚠️ درس ۱۹۳: دو اشکال — (۱) Cloudflare در ساعت‌های تداخل، کرون‌ها را با کاما ادغام می‌کند؛
+    // (۲) خودِ پترن «30 9,21» کامای داخلی دارد پس split(",") هرگز کار نمی‌کند.
+    // راه‌حل: کرون‌ها به دقیقهٔ ۳۰ منتقل شدند (هیچ تداخلی با hourly نیست) + تطبیق دقیق/پسوندی:
+    const cc = String(controller.cron || "").trim();
+    if (cc === "30 9,21 * * *" || cc.startsWith("30 9,21 * * *,") || cc.endsWith(",30 9,21 * * *")) { await nightlyDoctor(env, ctx); await dailyArticle(env, ctx); return; }
+    if (cc === "30 5,11,17,23 * * *" || cc.startsWith("30 5,11,17,23 * * *,") || cc.endsWith(",30 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillVersions(env, ctx, 8); await backfillNativeNames(env, ctx); return; }
+    // hourly doctor + alternating heavy jobs (pure hourly hours only — 1,3,7,13,15,19 and even hours)
     await nightlyDoctor(env, ctx);
     const even = new Date().getUTCHours() % 2 === 0;
     if (even) {
@@ -65,8 +70,6 @@ export default {
       await backfillCategories(env, ctx, 3);
       await retryFetchQueue(env, ctx);
     }
-        if (controller.cron === "0 9,21 * * *") { await dailyArticle(env, ctx); return; }
-    if (controller.cron === "0 5,11,17,23 * * *") { await backfillVersions(env, ctx, 8); await backfillNativeNames(env, ctx); return; } // dedicated cron invocation: article gets its own 50-subrequest budget — cannot collide with the hourly heavy cron; max 3 tries/day
   },
   async fetch(request, env, ctx) {
     try {
