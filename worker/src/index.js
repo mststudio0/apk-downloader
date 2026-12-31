@@ -763,6 +763,21 @@ async function nightlyDoctor(env, ctx) {
 }
 
 /** hourly: give queued "pending fetch" packages another shot */
+async function sendArticleTelegram(env, pkg, faTitle) {
+  // اعلان مقالهٔ جدید در کانال خبر تلگرام — سکوت کامل اگر سکرت‌ها تنظیم نشده باشند
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  try {
+    const url = "https://apkha.ir/fa/guides/apps/" + encodeURIComponent(pkg);
+    const text = "📝 مقالهٔ جدید در APKHA\n\n" + (faTitle || "راهنمای اپ") + "\n\n" + url;
+    const r = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: false })
+    });
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'tg', ?2, ?3)").bind(Date.now(), r.ok ? "ok" : "fail", pkg + " HTTP " + r.status).run(); } catch {}
+  } catch (e) {
+    try { await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'tg', 'fail', ?2)").bind(Date.now(), String((e && e.message) || e).slice(0, 100)).run(); } catch {}
+  }
+}
 async function backfillShots(env, ctx, limit) {
   // درس ۱۹۶: اسکرین‌شات فقط برای اپ‌های مقاله‌دار پر می‌شد — این بک‌فیل اختصاصی
   // در کرون مستقل (دقیقهٔ ۲۰، بودجهٔ جدا) همهٔ اپ‌ها را در چند چرخه پر می‌کند
@@ -1425,6 +1440,7 @@ async function dailyArticle(env, ctx, force, onlyPkg) {
       await env.DB.prepare("INSERT INTO articles (pkg, body, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(pkg) DO UPDATE SET body = excluded.body, created_at = excluded.created_at")
         .bind(pick.pkg, JSON.stringify(good), Date.now()).run();
       await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'ok', ?2)").bind(Date.now(), pick.pkg).run();
+      try { const faT = (good && good.fa && good.fa.t) ? good.fa.t : null; await sendArticleTelegram(env, pick.pkg, faT); } catch {}
     } catch (e) {
       await env.DB.prepare("INSERT INTO usage_counters (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1").bind("art_fails_" + new Date().toISOString().slice(0, 10)).run();
       await env.DB.prepare("INSERT INTO health_log (ts, name, status, detail) VALUES (?1, 'article', 'fail', ?2)").bind(Date.now(), String(e && e.message || e).slice(0, 120)).run();
