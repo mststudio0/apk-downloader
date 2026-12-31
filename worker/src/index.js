@@ -1101,6 +1101,9 @@ async function handleSitemap(env) {
     ["/ar/dmca", "0.3", "monthly"],
     ["/privacy", "0.3", "monthly"],
     ["/dmca", "0.3", "monthly"],
+    ["/contact", "0.3", "monthly"],
+    ["/fa/contact", "0.3", "monthly"],
+    ["/ar/contact", "0.3", "monthly"],
     ["/guides/fa", "0.8", "weekly"],
     ["/guides/en", "0.8", "weekly"],
     ["/guides/ar", "0.8", "weekly"],
@@ -1282,9 +1285,9 @@ const GROQ_MODEL = "openai/gpt-oss-120b";
 
 // ===== 140: منوی همبرگری (بدون JS — سئو تمیز) + فوتر لینک‌دار با آخرین مقاله‌ها =====
 const MENU_ITEMS = {
-  en: [["/", "Home"], ["/apps", "Categories"], ["/guides/apps", "App guides"], ["/guides/en.html", "Guides"], ["/faq-en.html", "FAQ"], ["/privacy.html", "Privacy"], ["/dmca.html", "DMCA"]],
-  fa: [["/fa/", "\u062e\u0627\u0646\u0647"], ["/fa/apps", "\u062f\u0633\u062a\u0647\u200c\u0647\u0627"], ["/fa/guides/apps", "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0627\u067e\u200c\u0647\u0627"], ["/guides/fa.html", "\u0631\u0627\u0647\u0646\u0645\u0627\u0647\u0627"], ["/faq", "\u0633\u0648\u0627\u0644\u0627\u062a \u0645\u062a\u062f\u0627\u0648\u0644"], ["/fa/privacy.html", "\u062d\u0631\u06cc\u0645 \u062e\u0635\u0648\u0635\u06cc"], ["/fa/dmca.html", "DMCA"]],
-  ar: [["/ar/", "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629"], ["/ar/apps", "\u0627\u0644\u062a\u0635\u0646\u064a\u0641\u0627\u062a"], ["/ar/guides/apps", "\u0623\u062f\u0644\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a"], ["/guides/ar.html", "\u0627\u0644\u0623\u062f\u0644\u0629"], ["/ar/faq.html", "\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0634\u0627\u0626\u0639\u0629"], ["/ar/privacy.html", "\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629"], ["/ar/dmca.html", "DMCA"]]
+  en: [["/", "Home"], ["/apps", "Categories"], ["/guides/apps", "App guides"], ["/guides/en.html", "Guides"], ["/faq-en.html", "FAQ"], ["/privacy.html", "Privacy"], ["/dmca.html", "DMCA"], ["/contact.html", "Contact us"]],
+  fa: [["/fa/", "\u062e\u0627\u0646\u0647"], ["/fa/apps", "\u062f\u0633\u062a\u0647\u200c\u0647\u0627"], ["/fa/guides/apps", "\u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0627\u067e\u200c\u0647\u0627"], ["/guides/fa.html", "\u0631\u0627\u0647\u0646\u0645\u0627\u0647\u0627"], ["/faq", "\u0633\u0648\u0627\u0644\u0627\u062a \u0645\u062a\u062f\u0627\u0648\u0644"], ["/fa/privacy.html", "\u062d\u0631\u06cc\u0645 \u062e\u0635\u0648\u0635\u06cc"], ["/fa/dmca.html", "DMCA"], ["/fa/contact.html", "\u062a\u0645\u0627\u0633 \u0628\u0627 \u0645\u0627"]],
+  ar: [["/ar/", "\u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629"], ["/ar/apps", "\u0627\u0644\u062a\u0635\u0646\u064a\u0641\u0627\u062a"], ["/ar/guides/apps", "\u0623\u062f\u0644\u0629 \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a"], ["/guides/ar.html", "\u0627\u0644\u0623\u062f\u0644\u0629"], ["/ar/faq.html", "\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0634\u0627\u0626\u0639\u0629"], ["/ar/privacy.html", "\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629"], ["/ar/dmca.html", "DMCA"], ["/ar/contact.html", "\u0627\u062a\u0635\u0644 \u0628\u0646\u0627"]]
 };
 function menuHTML(lang) {
   const items = MENU_ITEMS[lang].map(([h, t]) => `<a href="${h}" style="padding:9px 14px;text-decoration:none;color:inherit;border-bottom:1px solid var(--line,#e3e8ee);display:block">${t}</a>`).join("");
@@ -2011,6 +2014,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
   <a href="${lang==="en"?"/guides/en.html":lang==="fa"?"/guides/fa.html":"/guides/ar.html"}">${lang==="en"?"Guides":lang==="fa"?"راهنماها":"الأدلة"}</a>
   <a href="${lang==="en"?"/dmca.html":"/"+lang+"/dmca.html"}">DMCA</a>
   <a href="${lang==="en"?"/privacy.html":"/"+lang+"/privacy.html"}">${lang==="en"?"privacy":lang==="ar"?"سياسة الخصوصية":"حریم خصوصی"}</a>
+  <a href="${lang==="en"?"/contact.html":"/"+lang+"/contact.html"}">${lang==="en"?"Contact us":lang==="ar"?"اتصل بنا":"تماس با ما"}</a>
 </footer>
 <footer class="meta" style="margin:0 0 20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center" id="latarts"><span>${lang==="en"?"Latest app guides:":lang==="fa"?"آخرین راهنماهای اپ‌ها:":"أحدث الأدلة:"}</span>${artsSpan}</footer><footer style="display:none"><span id="yr"></span>
 </footer>
