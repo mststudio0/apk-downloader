@@ -1919,8 +1919,15 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 <meta property="og:site_name" content="APKHA">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://apkha.ir/${lang==="en"?"":lang+"/"}">
+<meta property="og:title" content="${lang==="en"?"APKHA — Free APK Downloader for Android — No VPN Needed":lang==="fa"?"APKHA — دانلودر APK رایگان اندروید بدون فیلترشکن":"APKHA — مُنزِّل APK مجاني لأندرويد بدون VPN"}">
+<meta property="og:description" content="${lang==="en"?"Download any Google Play app as APK or XAPK, direct and free from apkha.ir — no VPN, no Google account needed.":lang==="fa"?"دانلود مستقیم و رایگان فایل APK و XAPK هر اپلیکیشن اندرویدی از apkha.ir — بدون VPN و بدون اکانت گوگل.":"تحميل أي تطبيق من جوجل بلاي بصيغة APK أو XAPK مباشرةً ومجاناً من apkha.ir — دون VPN أو حساب جوجل."}">
 <meta property="og:image" content="https://apkha.ir/assets/og.png">
+<link rel="apple-touch-icon" href="/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${lang==="en"?"APKHA — Free APK Downloader":lang==="fa"?"APKHA — دانلودر APK رایگان":"APKHA — مُنزِّل APK مجاني"}">
+<meta name="twitter:image" content="https://apkha.ir/assets/og.png">
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
@@ -1946,6 +1953,12 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
     <button id="go" class="dl-btn" style="padding:12px 18px;width:100%">${L.btn}</button>
   </form>
   <div id="result" class="result" hidden aria-live="polite"></div>
+</section>
+<section style="margin:18px 0;line-height:1.9;font-size:.95rem">
+${lang==="en"?`<p>APKHA is a <strong>free APK downloader for Android</strong> that lets you install any Google Play application without a VPN or a Google account. Paste a Play Store link or a package name such as <em>com.whatsapp</em> above, and the site finds the newest APK or XAPK file for you — direct, fast and completely free. It works everywhere, including networks where Google Play is unavailable, so you never need a VPN to get your favorite apps — <strong>no VPN needed</strong>, ever.</p>
+<p>Every listing shows the <strong>latest version and file size</strong>, and each guide walks beginners through the app step by step. Whether you want WhatsApp, Telegram, Spotify or games, apkha.ir delivers clean APK files straight to your phone — <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">apps from Google Play</a>, minus the restrictions.`:lang==="fa"?`<p>APKHA یک <strong>دانلودر APK رایگان برای اندروید</strong> است که به شما اجازه می‌دهد هر اپلیکیشن گوگل پلی را بدون فیلترشکن و بدون اکانت گوگل نصب کنید. کافی است لینک صفحهٔ اپ در پلی استور یا نام پکیج آن (مثل <em>com.whatsapp</em>) را در کادر بالا بگذارید تا سایت، جدیدترین فایل APK یا XAPK را مستقیم، سریع و کاملاً رایگان برایتان پیدا کند. این سرویس روی همهٔ شبکه‌ها کار می‌کند و به هیچ فیلترشکنی نیاز ندارید.</p>
+<p>در هر صفحه، <strong>آخرین نسخه و حجم فایل</strong> مشخص است و هر راهنما، کار با اپ را قدم‌به‌قدم برای کاربر مبتدی توضیح می‌دهد. از واتساب و تلگرام تا اسپاتیفای و بازی‌ها — apkha.ir فایل تمیز APK را مستقیم به گوشی شما می‌رساند؛ اپ‌های <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">گوگل پلی</a>، بدون محدودیت.`:`<p>APKHA هو <strong>مُنزِّل APK مجاني لأندرويد</strong> يتيح لك تثبيت أي تطبيق من جوجل بلاي دون VPN ودون حساب جوجل. الصق رابط صفحة التطبيق في المتجر أو اسم الحزمة (مثل <em>com.whatsapp</em>) في المربع أعلاه، وسيعثر الموقع على أحدث ملف APK أو XAPK لك — مباشرةً وسريعاً ومجاناً تماماً. تعمل الخدمة على جميع الشبكات، فلا تحتاج إلى VPN للحصول على تطبيقاتك المفضلة.</p>
+<p>تعرض كل صفحة <strong>أحدث إصدار وحجم الملف</strong>، ويشرح كل دليل عمل التطبيق خطوة بخطوة للمبتدئين. من واتساب وتيليغرام إلى سبوتيفاي والألعاب — يوصل apkha.ir ملفات APK نظيفة إلى هاتفك مباشرةً؛ تطبيقات <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">جوجل بلاي</a> بدون قيود.`}
 </section>
 ${popularChips(lang, apps)}
 <h2>${L.newest}</h2>
