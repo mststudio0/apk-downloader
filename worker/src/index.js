@@ -1877,7 +1877,7 @@ async function handleAppPage(pkg, env, ctx) {
 <meta name="theme-color" content="#0f172a">
 <link rel="stylesheet" href="/assets/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${esc(info.name || pkg)}","operatingSystem":"Android","applicationCategory":"MobileApplication","softwareVersion":"${esc(info.version || "")}","fileSize":"${esc(size || "")}","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
+${gaSnippet(env)}<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <div class="sticky-top" style="display:flex;justify-content:space-between;align-items:center"><a href="/" style="text-decoration:none;color:inherit">← apkha.ir</a>${menuHTML("en")}</div>
 <div class="app" style="margin-top:16px">
   ${info.icon ? `<img src="${esc(info.icon)}" alt="${esc(info.name || pkg)} icon" referrerpolicy="no-referrer" style="width:84px;height:84px;border-radius:16px" onerror="this.remove()">` : '<div class="ph"></div>'}
@@ -1920,6 +1920,13 @@ const GUIDE_LINKS = {
   ar: [["/guides/download-apk-without-vpn-ar.html","تحميل APK بدون VPN"], ["/guides/xapk-ar.html","ما هو ملف XAPK؟"]],
 };
 const POPULAR = ["com.whatsapp", "com.instagram.android", "org.telegram.messenger", "com.openai.chatgpt", "com.google.android.youtube", "com.netflix.mediaclient", "com.snapchat.android", "com.duolingo"];
+
+
+function gaSnippet(env) {
+  if (!env || !env.GA_ID) return "";
+  const id = String(env.GA_ID).trim();
+  return `<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"><\/script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${id}');</script>`;
+}
 
 function popularChips(lang, rows) {
   const L = {
@@ -1976,7 +1983,7 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${lang==="en"?"APKHA — Free APK Downloader":lang==="fa"?"APKHA — دانلودر APK رایگان":"APKHA — مُنزِّل APK مجاني"}">
 <meta name="twitter:image" content="https://apkha.ir/assets/og.png">
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
+${gaSnippet(env)}<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <header class="sticky-top" style="display:flex;align-items:center;justify-content:space-between;padding-block:14px">
   <a href="${L.home}" style="display:inline-flex;align-items:center;text-decoration:none"><img src="/assets/logo.svg" alt="APKHA" style="height:36px"></a>
   <nav class="meta" style="display:flex;gap:10px;align-items:center">
@@ -2102,7 +2109,7 @@ async function handleSearchPage(url, env, ctx) {
 <meta name="robots" content="noindex">
 <meta name="google-site-verification" content="GMt5evlWC0AlxEvWu6giddltqH9qjeiEOxLu9ebq3XY">
 <title>${T.title} "${esc(q)}" — apkha.ir</title><link rel="stylesheet" href="/assets/style.css">
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
+${gaSnippet(env)}<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script></head><body><main class="container">
 <p style="margin:10px 0"><a href="${T.home}" style="text-decoration:none">${T.back}</a></p>
 <form action="/search" style="margin:14px 0">${lang!=="en"?'<input type="hidden" name="lang" value="'+lang+'">':""}<input name="q" value="${esc(q)}" placeholder="${T.ph}" style="padding:10px;width:60%;border:1px solid #ddd;border-radius:10px"> <button class="dl-btn" style="padding:10px 16px">${T.btn}</button></form>
 <ul style="list-style:none;padding:0">${items || `<p class="meta">${T.empty}</p>`}</ul>
