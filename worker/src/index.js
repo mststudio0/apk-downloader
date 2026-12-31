@@ -1713,7 +1713,7 @@ async function relatedHTML(env, info, lang) {
     }[lang];
     const pre = lang === "en" ? "/apk/" : "/" + lang + "/apk/";
     const cards = rows.map(a => `<a class="card" href="${pre}${esc(a.pkg)}" style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin:6px 0">
-      ${a.icon ? `<img src="${esc(a.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" style="width:44px;height:44px;border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:44px;height:44px"></div>'}
+      ${a.icon ? `<img src="${esc(a.icon)}" alt="${esc(a.t || a.name || a.pkg)}" referrerpolicy="no-referrer" loading="lazy" style="width:44px;height:44px;border-radius:10px" onerror="this.remove()">` : '<div class="ph" style="width:44px;height:44px"></div>'}
       <b style="font-size:14px">${esc(a.name || a.pkg)}</b></a>`).join("");
     return `<h2 style="font-size:17px;margin:24px 0 4px">${L.t}</h2><p class="meta" style="margin:0 0 8px">${L.ph}</p>${cards}`;
   } catch { return ""; }
@@ -1773,7 +1773,7 @@ function renderRich(info, lang) {
       if (list.length) {
         const t = lang === "fa" ? "اسکرین‌شات‌ها" : lang === "ar" ? "لقطات الشاشة" : "Screenshots";
         out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">\n`;
-        for (const u of list) out += `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer" loading="lazy" style="height:300px;border-radius:10px;flex-shrink:0" onerror="this.remove()">\n`;
+        for (const u of list) out += `<img src="${esc(u)}" alt="app screenshot ${esc(pkg)}" referrerpolicy="no-referrer" loading="lazy" style="height:300px;border-radius:10px;flex-shrink:0" onerror="this.remove()">\n`;
         out += `</div>\n`;
       }
     } catch {}
@@ -1899,7 +1899,7 @@ async function renderHomeShared(lang, env, ctx) {
     } catch {}
   }
   const card = (x) => `<a class="store-card" href="${prefix}/apk/${esc(x.pkg)}">
-    ${x.icon ? `<img src="${esc(x.icon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
+    ${x.icon ? `<img src="${esc(x.icon)}" alt="${esc(x.name || x.pkg)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : '<div class="ph"></div>'}
     <b>${esc(x.name || x.pkg)}</b><small class="meta">${x.cat ? esc(catLangTitle(x.cat, lang)) : esc(x.pkg)}</small></a>`;
   const strip = (list) => list.map(card).join("");
     const artsSpan = (await latestArticles(env, lang, 3)).map(a => `<a href="${lang==="en"?"/guides/apps/":"/"+lang+"/guides/apps/"}${a.pkg}" style="color:var(--accent);text-decoration:none">${esc(a.t)}</a>`).join(" · ") || `<span>${lang==="en"?"soon":lang==="fa"?"به‌زودی":"قريباً"}</span>`;
@@ -1956,9 +1956,21 @@ const html = `<!doctype html><html lang="${L.html}" dir="${L.dir}"><head>
 </section>
 <section style="margin:18px 0;line-height:1.9;font-size:.95rem">
 ${lang==="en"?`<p>APKHA is a <strong>free APK downloader for Android</strong> that lets you install any Google Play application without a VPN or a Google account. Paste a Play Store link or a package name such as <em>com.whatsapp</em> above, and the site finds the newest APK or XAPK file for you — direct, fast and completely free. It works everywhere, including networks where Google Play is unavailable, so you never need a VPN to get your favorite apps — <strong>no VPN needed</strong>, ever.</p>
-<p>Every listing shows the <strong>latest version and file size</strong>, and each guide walks beginners through the app step by step. Whether you want WhatsApp, Telegram, Spotify or games, apkha.ir delivers clean APK files straight to your phone — <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">apps from Google Play</a>, minus the restrictions.`:lang==="fa"?`<p>APKHA یک <strong>دانلودر APK رایگان برای اندروید</strong> است که به شما اجازه می‌دهد هر اپلیکیشن گوگل پلی را بدون فیلترشکن و بدون اکانت گوگل نصب کنید. کافی است لینک صفحهٔ اپ در پلی استور یا نام پکیج آن (مثل <em>com.whatsapp</em>) را در کادر بالا بگذارید تا سایت، جدیدترین فایل APK یا XAPK را مستقیم، سریع و کاملاً رایگان برایتان پیدا کند. این سرویس روی همهٔ شبکه‌ها کار می‌کند و به هیچ فیلترشکنی نیاز ندارید.</p>
-<p>در هر صفحه، <strong>آخرین نسخه و حجم فایل</strong> مشخص است و هر راهنما، کار با اپ را قدم‌به‌قدم برای کاربر مبتدی توضیح می‌دهد. از واتساب و تلگرام تا اسپاتیفای و بازی‌ها — apkha.ir فایل تمیز APK را مستقیم به گوشی شما می‌رساند؛ اپ‌های <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">گوگل پلی</a>، بدون محدودیت.`:`<p>APKHA هو <strong>مُنزِّل APK مجاني لأندرويد</strong> يتيح لك تثبيت أي تطبيق من جوجل بلاي دون VPN ودون حساب جوجل. الصق رابط صفحة التطبيق في المتجر أو اسم الحزمة (مثل <em>com.whatsapp</em>) في المربع أعلاه، وسيعثر الموقع على أحدث ملف APK أو XAPK لك — مباشرةً وسريعاً ومجاناً تماماً. تعمل الخدمة على جميع الشبكات، فلا تحتاج إلى VPN للحصول على تطبيقاتك المفضلة.</p>
-<p>تعرض كل صفحة <strong>أحدث إصدار وحجم الملف</strong>، ويشرح كل دليل عمل التطبيق خطوة بخطوة للمبتدئين. من واتساب وتيليغرام إلى سبوتيفاي والألعاب — يوصل apkha.ir ملفات APK نظيفة إلى هاتفك مباشرةً؛ تطبيقات <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">جوجل بلاي</a> بدون قيود.`}
+<p>Every listing shows the <strong>latest version and file size</strong>, and each guide walks beginners through the app step by step. Whether you want WhatsApp, Telegram, Spotify or games, apkha.ir delivers clean APK files straight to your phone — <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">apps from Google Play</a>, minus the restrictions.
+<h2 style="font-size:16px;margin:14px 0 4px">How to download an APK in 3 steps</h2>
+<p><strong>Step 1:</strong> open the Google Play page of the app you want and copy its address, or simply type the package name. <strong>Step 2:</strong> paste it into the search box above and press the download button. <strong>Step 3:</strong> within seconds apkha.ir resolves the newest APK or XAPK and starts your direct download — install it like any normal Android file. No registration, no waiting rooms, no hidden fees.</p>
+<h2 style="font-size:16px;margin:14px 0 4px">Why choose apkha.ir?</h2>
+<p>apkha.ir is built to be the simplest <strong>APK downloader without VPN</strong> for everyone. The catalog covers thousands of applications and games across communication, social media, music, video, productivity and finance categories, refreshed automatically so version details stay current. Bilingual guides in Persian, Arabic and English help beginners master popular apps, and the clean lightweight design loads fast even on slow connections. Bookmark apkha.ir once and you will never struggle to install an Android app again.</p>`:lang==="fa"?`<p>APKHA یک <strong>دانلودر APK رایگان برای اندروید</strong> است که به شما اجازه می‌دهد هر اپلیکیشن گوگل پلی را بدون فیلترشکن و بدون اکانت گوگل نصب کنید. کافی است لینک صفحهٔ اپ در پلی استور یا نام پکیج آن (مثل <em>com.whatsapp</em>) را در کادر بالا بگذارید تا سایت، جدیدترین فایل APK یا XAPK را مستقیم، سریع و کاملاً رایگان برایتان پیدا کند. این سرویس روی همهٔ شبکه‌ها کار می‌کند و به هیچ فیلترشکنی نیاز ندارید.</p>
+<p>در هر صفحه، <strong>آخرین نسخه و حجم فایل</strong> مشخص است و هر راهنما، کار با اپ را قدم‌به‌قدم برای کاربر مبتدی توضیح می‌دهد. از واتساب و تلگرام تا اسپاتیفای و بازی‌ها — apkha.ir فایل تمیز APK را مستقیم به گوشی شما می‌رساند؛ اپ‌های <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">گوگل پلی</a>، بدون محدودیت.
+<h2 style="font-size:16px;margin:14px 0 4px">دانلود APK در ۳ قدم</h2>
+<p><strong>قدم ۱:</strong> صفحهٔ اپ موردنظر را در گوگل پلی باز کنید و آدرس آن را کپی کنید، یا به‌سادگی نام پکیج را بنویسید. <strong>قدم ۲:</strong> آن را در کادر جستجوی بالا بگذارید و دکمهٔ دانلود را بزنید. <strong>قدم ۳:</strong> در چند ثانیه apkha.ir جدیدترین فایل APK یا XAPK را پیدا می‌کند و دانلود مستقیم شروع می‌شود — آن را مثل هر فایل اندرویدی معمولی نصب کنید. بدون ثبت‌نام، بدون اتاق انتظار، بدون هزینهٔ پنهان.</p>
+<h2 style="font-size:16px;margin:14px 0 4px">چرا apkha.ir؟</h2>
+<p>apkha.ir ساده‌ترین <strong>دانلودر APK بدون فیلترشکن</strong> برای همه است. کاتالوگ ما هزاران اپلیکیشن و بازی را در دسته‌های ارتباطی، شبکه‌های اجتماعی، موسیقی، ویدیو، بهره‌وری و مالی پوشش می‌دهد و به‌صورت خودکار به‌روز می‌شود تا اطلاعات نسخه‌ها همیشه تازه بماند. راهنماهای دوزبانهٔ فارسی و انگلیسی به کاربران مبتدی کمک می‌کنند اپ‌های محبوب را خوب یاد بگیرند و طراحی سبک سایت حتی روی اینترنت کند هم سریع باز می‌شود. یک بار apkha.ir را بوکمارک کنید و دیگر برای نصب اپ اندرویدی هیچ‌وقت به مشکل نخورید.</p>`:`<p>APKHA هو <strong>مُنزِّل APK مجاني لأندرويد</strong> يتيح لك تثبيت أي تطبيق من جوجل بلاي دون VPN ودون حساب جوجل. الصق رابط صفحة التطبيق في المتجر أو اسم الحزمة (مثل <em>com.whatsapp</em>) في المربع أعلاه، وسيعثر الموقع على أحدث ملف APK أو XAPK لك — مباشرةً وسريعاً ومجاناً تماماً. تعمل الخدمة على جميع الشبكات، فلا تحتاج إلى VPN للحصول على تطبيقاتك المفضلة.</p>
+<p>تعرض كل صفحة <strong>أحدث إصدار وحجم الملف</strong>، ويشرح كل دليل عمل التطبيق خطوة بخطوة للمبتدئين. من واتساب وتيليغرام إلى سبوتيفاي والألعاب — يوصل apkha.ir ملفات APK نظيفة إلى هاتفك مباشرةً؛ تطبيقات <a href="https://play.google.com/store/apps" rel="noopener" target="_blank" style="color:var(--accent)">جوجل بلاي</a> بدون قيود.
+<h2 style="font-size:16px;margin:14px 0 4px">تحميل APK في ٣ خطوات</h2>
+<p><strong>الخطوة ١:</strong> افتح صفحة التطبيق في جوجل بلاي وانسخ عنوانها، أو اكتب اسم الحزمة فقط. <strong>الخطوة ٢:</strong> الصقها في مربع البحث أعلاه واضغط زر التحميل. <strong>الخطوة ٣:</strong> خلال ثوانٍ يجد apkha.ir أحدث ملف APK أو XAPK ويبدأ التحميل المباشر — ثبّته كأي ملف أندرويد عادي. بلا تسجيل، بلا غرف انتظار، بلا رسوم خفية.</p>
+<h2 style="font-size:16px;margin:14px 0 4px">لماذا apkha.ir؟</h2>
+<p>صُمم apkha.ir ليكون <strong>مُنزِّل APK بدون VPN</strong> الأبسط للجميع. يغطي الكتالوغ آلاف التطبيقات والألعاب في فئات التواصل والشبكات الاجتماعية والموسيقى والفيديو والإنتاجية والتمويل، ويتحدث تلقائياً لتبقى تفاصيل الإصدارات محدثة دائماً. تساعد الأدلة ثنائية اللغة المبتدئين على إتقان التطبيقات الشهيرة، ويفتح التصميم الخفيف بسرعة حتى على الاتصالات البطيئة. احفظ apkha.ir في المفضلة مرة واحدة وستنسى صعوبة تثبيت تطبيقات أندرويد للأبد.</p>`}
 </section>
 ${popularChips(lang, apps)}
 <h2>${L.newest}</h2>
@@ -1982,7 +1994,7 @@ ${GUIDE_LINKS[lang].map(([u, t]) => `<a class="store-card" href="${u}" style="ju
 <script src="/assets/app.js?v=120" defer></script>
 </main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
-    "cache-control": "public, max-age=60" } });
+    "cache-control": "public, max-age=300" } });
 }
 async function handleHome(url, env, ctx) { return renderHomeShared("en", env, ctx); }
 async function handleFaHome(url, env, ctx) { return renderHomeShared("fa", env, ctx); }
