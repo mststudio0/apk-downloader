@@ -1773,7 +1773,7 @@ function renderRich(info, lang) {
       if (list.length) {
         const t = lang === "fa" ? "اسکرین‌شات‌ها" : lang === "ar" ? "لقطات الشاشة" : "Screenshots";
         out += `<h2 style="font-size:17px;margin:24px 0 8px">${t}</h2><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">\n`;
-        for (const u of list) out += `<img src="${esc(u)}" alt="app screenshot ${esc(pkg)}" referrerpolicy="no-referrer" loading="lazy" style="height:300px;border-radius:10px;flex-shrink:0" onerror="this.remove()">\n`;
+        for (const u of list) out += `<img src="${esc(u)}" alt="${esc((info.name || info.pkg || "app") + " screenshot")}" referrerpolicy="no-referrer" loading="lazy" style="height:300px;border-radius:10px;flex-shrink:0" onerror="this.remove()">\n`;
         out += `</div>\n`;
       }
     } catch {}
