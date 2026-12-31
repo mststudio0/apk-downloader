@@ -86,6 +86,7 @@ export default {
   async route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/sitemap.xml") return handleSitemap(env);
+    if (url.pathname === "/sitemap_images.xml") return handleImageSitemap(env);
     const artP = url.pathname.match(/^\/guides\/apps\/([A-Za-z0-9._]+)\/?$/);
     if (artP) return handleArticlePage(artP[1], url, env, ctx, "en");
     if (url.pathname === "/guides/apps") return handleArticleList(env, ctx, "en");
@@ -1099,6 +1100,30 @@ ${await footerHTML(env, "ar")}<p class="meta" style="margin-top:20px"><a href="/
 <script src="/assets/app.js?v=120" defer></script></main></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8",
     "cache-control": "public, max-age=600" } });
+}
+
+
+async function handleImageSitemap(env) {
+  // sitemap تصویری: اسکرین‌شات‌های واقعی هر صفحهٔ اپ (پروتکل image در sitemap)
+  // سهمیه: ۱ کوئری D1 + کش ۶ ساعت — گوگل هرگز به هر عکس نمی‌رسد، فقط از اینجا می‌شناسد
+  const base = "https://apkha.ir";
+  let rows = [];
+  if (env.DB) {
+    try { await ensureSchema(env);
+      const r = await env.DB.prepare("SELECT pkg, shots FROM apps WHERE shots IS NOT NULL AND shots != '[]' AND size IS NOT NULL ORDER BY updated_at DESC LIMIT 500").all();
+      rows = r.results || [];
+    } catch {}
+  }
+  const items = [];
+  for (const row of rows) {
+    let shots = [];
+    try { shots = JSON.parse(row.shots || "[]").filter(u => typeof u === "string" && u.indexOf("http") === 0).slice(0, 6); } catch {}
+    if (!shots.length) continue;
+    const imgs = shots.map(u => `<image:image><image:loc>${esc(u)}</image:loc></image:image>`).join("");
+    items.push(`<url><loc>${base}/apk/${esc(row.pkg)}</loc>${imgs}</url>`);
+  }
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${items.join("")}</urlset>`;
+  return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=21600" } });
 }
 
 async function handleSitemap(env) {
