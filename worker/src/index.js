@@ -58,7 +58,8 @@ export default {
     // راه‌حل: کرون‌ها به دقیقهٔ ۳۰ منتقل شدند (هیچ تداخلی با hourly نیست) + تطبیق دقیق/پسوندی:
     const cc = String(controller.cron || "").trim();
     if (cc === "30 9,21 * * *" || cc.startsWith("30 9,21 * * *,") || cc.endsWith(",30 9,21 * * *")) { await nightlyDoctor(env, ctx); await dailyArticle(env, ctx); return; }
-    if (cc === "30 5,11,17,23 * * *" || cc.startsWith("30 5,11,17,23 * * *,") || cc.endsWith(",30 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillVersions(env, ctx, 8); await backfillNativeNames(env, ctx); return; }
+    if (cc === "30 5,11,17,23 * * *" || cc.startsWith("30 5,11,17,23 * * *,") || cc.endsWith(",30 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillVersions(env, ctx, 8); return; }
+    if (cc === "40 5,11,17,23 * * *" || cc.startsWith("40 5,11,17,23 * * *,") || cc.endsWith(",40 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillNativeNames(env, ctx); return; } // درس ۲۰۵: natives بودجهٔ مستقل گرفت — با versions در 50 نمی‌گنجید
     if (cc === "20 5,11,17,23 * * *" || cc.startsWith("20 5,11,17,23 * * *,") || cc.endsWith(",20 5,11,17,23 * * *")) { await nightlyDoctor(env, ctx); await backfillShots(env, ctx, 8); return; }
     // hourly doctor + alternating heavy jobs (pure hourly hours only — 1,3,7,13,15,19 and even hours)
     await nightlyDoctor(env, ctx);
