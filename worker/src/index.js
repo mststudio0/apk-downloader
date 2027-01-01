@@ -802,13 +802,13 @@ async function backfillShots(env, ctx, limit) {
 async function backfillNativeNames(env, ctx) {
   if (!env.DB || !env.GROQ_API_KEY) return;
   try {
-    const r = await env.DB.prepare("SELECT pkg, name FROM apps WHERE name_fa IS NULL LIMIT 40").all();
+    const r = await env.DB.prepare("SELECT pkg, name FROM apps WHERE name_fa IS NULL OR name_fa = name LIMIT 40").all();
     const rows = (r.results || []).filter(x => x.name && x.name.length < 40);
     if (!rows.length) return;
     const list = rows.map(x => x.pkg + " = " + x.name).join("; ");
     const prompt = "For each Android app below, give the name as it is ACTUALLY written in Persian (Farsi) and in Arabic.\n" +
       "STRICT SPELLING RULES:\n" +
-      "1. Use the spelling used by major reputable Persian/Arabic tech sites (like Digiato, Zoomit, Farsroid for Farsi; Tech-wd, عرابيا for Arabic).\n" +
+      "1. For Farsi, the reference source is farsroid.com - copy the exact spelling used there (e.g. Kingshot = \u06a9\u06cc\u0646\u06af\u200c\u0634\u0627\u062a with half-space). For Arabic, use the spelling of major Arabic tech sites (like Tech-wd).\n" +
       "2. Known correct examples (copy these patterns exactly): WhatsApp = واتساپ (fa) / واتساب (ar); Instagram = اینستاگرام / إنستغرام; Telegram = تلگرام / تلغرام; YouTube = یوتیوب / يوتيوب; YouCut = یوکات (fa) — NEVER یوت‌کات; Spotify = اسپاتیفای / سبوتيفاي; Canva = کانوا / كانفار.\n" +
       "3. Do NOT guess or invent spellings. If you are not confident the native spelling is the well-known correct one, return the Latin name UNCHANGED for that field (Latin is always acceptable).\n" +
       "4. Never split, shorten or paraphrase the name.\n" +
@@ -913,7 +913,8 @@ async function handleFaAppPage(pkg, env, ctx) {
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg); // بازگردانی: قالب از ${name} استفاده می‌کند
   const faFix = (x) => x ? String(x).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : x; // این تابع فقط در هندلر فارسی صدا می‌شود
-  const nat = info.name_fa ? esc(faFix(info.name_fa)) : null;
+  const natDup = (natRaw, appName) => { const n = (natRaw || "").trim(); const a = (appName || "").trim(); return n && a && n.toLowerCase() !== a.toLowerCase() ? n : null; };
+  const nat = info.name_fa ? esc(faFix(natDup(info.name_fa, info.name || pkg))) : null;
   const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg); // نام بومی + لاتین — کلیدواژه دوگانه
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="fa" dir="rtl"><head>
@@ -1070,7 +1071,7 @@ async function handleArAppPage(pkg, env, ctx) {
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg); // بازگردانی: قالب از ${name} استفاده می‌کند
-  const nat = info.name_ar ? esc(info.name_ar) : null;
+  const nat = info.name_ar ? esc(natDup(info.name_ar, info.name || pkg)) : null;
   const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg);
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="ar" dir="rtl"><head>
@@ -1484,7 +1485,7 @@ async function dailyArticle(env, ctx, force, onlyPkg) {
   }
 }
 function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName, nativeName) {
-  const native = lang !== "en" && nativeName && appName && nativeName !== appName ? (lang === "fa" ? String(nativeName).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : nativeName) : null;
+  const native = lang !== "en" && nativeName && appName && nativeName.toLowerCase() !== appName.toLowerCase() ? (lang === "fa" ? String(nativeName).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : nativeName) : null;
   const nn = (s) => native && s && String(s).indexOf(appName) !== -1 ? String(s).replace(appName, native + " (" + appName + ")") : s; // نام بومی اول، لاتین داخل پرانتز — مثل «یوکات (YouCut)»
   const L = A_LANGS[lang];
   const title = esc(nn(L.pick(art) ? L.pick(art).t : L.title(esc(pkg))));
