@@ -809,7 +809,7 @@ async function backfillNativeNames(env, ctx) {
     const prompt = "For each Android app below, give the name as it is ACTUALLY written in Persian (Farsi) and in Arabic.\n" +
       "STRICT SPELLING RULES:\n" +
       "1. Use the spelling used by major reputable Persian/Arabic tech sites (like Digiato, Zoomit, Farsroid for Farsi; Tech-wd, عرابيا for Arabic).\n" +
-      "2. Known correct examples (copy these patterns exactly): WhatsApp = واتساب (fa) / واتساب (ar); Instagram = اینستاگرام / إنستغرام; Telegram = تلگرام / تلغرام; YouTube = یوتیوب / يوتيوب; YouCut = یوکات (fa) — NEVER یوت‌کات; Spotify = اسپاتیفای / سبوتيفاي; Canva = کانوا / كانفار.\n" +
+      "2. Known correct examples (copy these patterns exactly): WhatsApp = واتساپ (fa) / واتساب (ar); Instagram = اینستاگرام / إنستغرام; Telegram = تلگرام / تلغرام; YouTube = یوتیوب / يوتيوب; YouCut = یوکات (fa) — NEVER یوت‌کات; Spotify = اسپاتیفای / سبوتيفاي; Canva = کانوا / كانفار.\n" +
       "3. Do NOT guess or invent spellings. If you are not confident the native spelling is the well-known correct one, return the Latin name UNCHANGED for that field (Latin is always acceptable).\n" +
       "4. Never split, shorten or paraphrase the name.\n" +
       "Apps: " + list + "\n" +
@@ -912,7 +912,8 @@ async function handleFaAppPage(pkg, env, ctx) {
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg); // بازگردانی: قالب از ${name} استفاده می‌کند
-  const nat = info.name_fa ? esc(info.name_fa) : null;
+  const faFix = (x) => lang === "fa" && x ? String(x).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : x;
+  const nat = info.name_fa ? esc(faFix(info.name_fa)) : null;
   const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg); // نام بومی + لاتین — کلیدواژه دوگانه
   const ver = esc(info.version || "");
   const html = `<!doctype html><html lang="fa" dir="rtl"><head>
@@ -1479,7 +1480,7 @@ async function dailyArticle(env, ctx, force, onlyPkg) {
   }
 }
 function articleHTML(pkg, art, icon, lang, url, shotsRaw, appName, nativeName) {
-  const native = lang !== "en" && nativeName && appName && nativeName !== appName ? nativeName : null;
+  const native = lang !== "en" && nativeName && appName && nativeName !== appName ? (lang === "fa" ? String(nativeName).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : nativeName) : null;
   const nn = (s) => native && s && String(s).indexOf(appName) !== -1 ? String(s).replace(appName, native + " (" + appName + ")") : s; // نام بومی اول، لاتین داخل پرانتز — مثل «یوکات (YouCut)»
   const L = A_LANGS[lang];
   const title = esc(nn(L.pick(art) ? L.pick(art).t : L.title(esc(pkg))));
@@ -1825,7 +1826,9 @@ function renderRich(info, lang) {
   // نام بومی کنار نام انگلیسی در خط اول توضیحات (سئوی دوزبانه): WhatsApp (واتساپ)
   if (lang !== "en" && info && info.name && story.length && typeof story[0] === "string" && story[0].indexOf(info.name) !== -1) {
     const nat = lang === "fa" ? info.name_fa : info.name_ar;
+    const faFix2 = (x) => lang === "fa" && x ? String(x).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : x;
     if (nat && nat !== info.name) story[0] = story[0].replace(info.name, info.name + " (" + nat + ")");
+    if (lang === "fa") story = story.map(p => String(p).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e"));
   }
   if (story.length) {
     const t = lang === "fa" ? "درباره این اپلیکیشن" : lang === "ar" ? "عن هذا التطبيق" : "About this app";
