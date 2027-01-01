@@ -912,7 +912,7 @@ async function handleFaAppPage(pkg, env, ctx) {
   const size = fmtBytes(info.size);
   const type = (info.type || "apk").toUpperCase();
   const name = esc(info.name || pkg); // بازگردانی: قالب از ${name} استفاده می‌کند
-  const faFix = (x) => lang === "fa" && x ? String(x).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : x;
+  const faFix = (x) => x ? String(x).replace(/\u0648\u0627\u062a\u0633\u0627\u0628/g, "\u0648\u0627\u062a\u0633\u0627\u067e") : x; // این تابع فقط در هندلر فارسی صدا می‌شود
   const nat = info.name_fa ? esc(faFix(info.name_fa)) : null;
   const dn = nat ? nat + " " + esc(info.name || pkg) : esc(info.name || pkg); // نام بومی + لاتین — کلیدواژه دوگانه
   const ver = esc(info.version || "");
