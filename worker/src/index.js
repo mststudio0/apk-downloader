@@ -1011,7 +1011,11 @@ async function handleCategory(cat, env, ctx, lang) {
   }[lang];
   if (!env.DB) return new Response("Not found", { status: 404 });
   await ensureSchema(env);
-  const r = await env.DB.prepare("SELECT pkg, name, version, icon, size, type FROM apps WHERE cat = ?1 ORDER BY updated_at DESC LIMIT 60").bind(cat).all();
+  // دستهٔ «GAME» = دستهٔ کل بازی‌ها (دسته‌های واقعی GAME_* هستند — درس ۲۰۷/۲۲۲)
+  const isGameAll = cat === "GAME";
+  const r = isGameAll
+    ? await env.DB.prepare("SELECT pkg, name, version, icon, size, type FROM apps WHERE cat LIKE 'GAME%' ORDER BY updated_at DESC LIMIT 60").all()
+    : await env.DB.prepare("SELECT pkg, name, version, icon, size, type FROM apps WHERE cat = ?1 ORDER BY updated_at DESC LIMIT 60").bind(cat).all();
   const rows = r.results || [];
   if (!rows.length) return new Response("Not found", { status: 404 });
   const title = catLangTitle(cat, lang);
